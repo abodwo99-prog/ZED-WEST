@@ -2012,7 +2012,7 @@ function fmBuildModel(r,draft){
   const num=k=>{ const v=draft[k]; return (v===undefined||v===null||v==='')? null : +v; };
   const n0=k=>num(k)||0;
   const inMonth=d=>d>=r.from && d<r.to;
-  const norm=c=>String(c||'').trim().toUpperCase();
+  const norm=c=>unitKey(c);
   // revenue
   const uMonth=new Set(r.dv.filter(x=>inMonth(x.date)).map(x=>norm(x.unit_code)).filter(Boolean));
   const okOrd=r.ord.filter(o=>orderApproved(o));
@@ -2695,7 +2695,7 @@ function renderDeliveries(){
   return `
   <div class="toolbar">
     ${todayOnly? '<span style="font-size:13px;font-weight:800;">وحدات تسليم اليوم — للعلم فقط</span>' : `<div class="fgroup"><label>التاريخ</label><input type="date" id="dv-date" value="${S.deliveryDate}"></div>`}
-    ${canWrite?`<button class="primary-btn" id="dv-add">${ICON.plus()} إضافة وحدة</button><button class="ghost-btn" id="dv-bulk">${ICON.plus(13)} إضافة وحدات دفعة واحدة</button><button class="ghost-btn" id="dv-mf">📊 Monthly Finance Breakdown</button><button class="ghost-btn" id="dv-xl">📥 قائمة الوحدات (Excel)</button><button class="ghost-btn" id="dv-qt">🧾 Quotation PDF</button>`:''}
+    ${canWrite?`<button class="primary-btn" id="dv-add">${ICON.plus()} إضافة وحدة</button><button class="ghost-btn" id="dv-bulk">${ICON.plus(13)} إضافة وحدات دفعة واحدة</button><button class="ghost-btn" id="dv-mf">📊 Monthly Finance Breakdown</button><button class="ghost-btn" id="dv-dup">🔍 مراجعة المتكرر</button><button class="ghost-btn" id="dv-xl">📥 قائمة الوحدات (Excel)</button><button class="ghost-btn" id="dv-qt">🧾 Quotation PDF</button>`:''}
     ${(!canWrite && !canChangeStatus)?'<span style="font-size:12px;color:var(--text-dim);">عرض فقط — بدون إضافة أو تعديل أو حذف</span>':''}
   </div>
   <div class="tbl-wrap"><table><thead><tr><th>كود الوحدة</th><th>ميعاد وصول العميل</th><th>تعليمات خاصة</th><th>الحالة</th><th>ملاحظات</th><th>بلاغات المشرف</th><th></th></tr></thead><tbody>
@@ -2735,6 +2735,7 @@ async function handleStatusSelectChange(table, id, value, reload){
 function bindDeliveries(){
   const _dvDate=document.getElementById('dv-date'); if(_dvDate) _dvDate.onchange=e=>{ S.deliveryDate=e.target.value; loadDeliveries().then(render); };
   const _dvAdd=document.getElementById('dv-add'); if(_dvAdd) _dvAdd.onclick=()=>{ S.modal={type:'addDelivery'}; render(); };
+  const _dvDup=document.getElementById('dv-dup'); if(_dvDup) _dvDup.onclick=dupUnitsOpen;
   const _dvMf=document.getElementById('dv-mf'); if(_dvMf) _dvMf.onclick=()=>{ if(!S.mfMonth) S.mfMonth=(S.today||todayStr()).slice(0,7); S.mfData=null; S.modal={type:'monthlyFinance'}; render(); loadMonthlyFinance(); };
   const _dvXl=document.getElementById('dv-xl'); if(_dvXl) _dvXl.onclick=()=>{ S.modal={type:'dvExport', kind:'excel'}; render(); };
   const _dvQt=document.getElementById('dv-qt'); if(_dvQt) _dvQt.onclick=()=>{ S.modal={type:'dvExport', kind:'quote'}; render(); };
@@ -2756,9 +2757,9 @@ async function mfUnitsOfMonth(month){
   (data||[]).forEach(r=>{
     const code=String(r.unit_code||'').trim(); if(!code) return;
     if(r.status!=='completed') return;   // المنتهية بس — المؤجلة والملغية والمجدولة مش بتتحسب
-    const key=code.toUpperCase(); const cur=map.get(key);
+    const key=unitKey(code); if(!key) return; const cur=map.get(key);
     // كل كود وحدة بيتحسب مرة واحدة؛ التاريخ المعتمد = أول تاريخ "تم الانتهاء"
-    if(!cur) map.set(key,{ code, date:r.date, done:true });
+    if(!cur) map.set(key,{ code:key, date:r.date, done:true });
   });
   const list=Array.from(map.values()).sort((x,y)=>String(x.date).localeCompare(String(y.date)) || x.code.localeCompare(y.code,undefined,{numeric:true}));
   return { list };
@@ -6081,7 +6082,7 @@ function getReportData(){
   const from=S.reportFrom, to=S.reportTo;
   const inRange = ds => ds && ds>=from && ds<=to;
   return {
-    deliv: S.deliveries.filter(d=>inRange(d.date)),
+    deliv: dedupeDeliveries(S.deliveries.filter(d=>inRange(d.date))),
     orders: S.orders.filter(o=>inRange(o.scheduled_date)),
     pest: (S.pest||[]).filter(p=>inRange(p.scheduled_date)),
     facade: (S.facade||[]).filter(f=>inRange(f.date)),
@@ -6362,9 +6363,83 @@ function bindMyName(){
 }
 
 /* ============================= MODALS ============================= */
+
+/* ---- توحيد أكواد وحدات التسليم: حروف كبيرة/صغيرة، نقط، كلام جنب الرقم ---- */
+function unitKey(code){
+  let t=String(code==null?'':code).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[\u2010-\u2015\u2212]/g,'-').toUpperCase();
+  const m=/[A-Z0-9]+(?:\s*-\s*[A-Z0-9]+)+/.exec(t);          // E2-G1-9-1 (أي كلام أو نقط حواليه بيتشال)
+  if(m) return m[0].replace(/\s+/g,'');
+  return t.replace(/[^A-Z0-9\u0600-\u06FF]+/g,' ').trim();
+}
+function normUnitCode(raw){ const t=String(raw||'').trim(); return /[A-Za-z0-9٠-٩]\s*[-\u2010-\u2015\u2212]\s*[A-Za-z0-9٠-٩]/.test(t)? unitKey(t) : t; }
+const DV_STATUS_RANK={ completed:4, in_progress:3, scheduled:2, postponed:1 };
+function dedupeDeliveries(list){   // الوحدة المتكررة في نفس اليوم بتظهر مرة واحدة (بنفضّل "تم الانتهاء" ثم الأعلى حالة)
+  const best=new Map();
+  (list||[]).forEach(d=>{ const k=(d.date||'')+'|'+unitKey(d.unit_code); const c=best.get(k); if(!c || (DV_STATUS_RANK[d.status]||0)>(DV_STATUS_RANK[c.status]||0)) best.set(k,d); });
+  const keep=new Set(best.values()); return (list||[]).filter(d=>keep.has(d));
+}
+function STATUS_LABEL_DV(st){ return ({ scheduled:'مجدولة', in_progress:'جاري العمل', completed:'تم الانتهاء', postponed:'مؤجلة', cancelled:'ملغية' })[st]||st||'-'; }
+async function dupUnitsScan(){
+  const [rows,notes]=await Promise.all([ fmAllRows(()=>sb.from('delivery_units').select('id,unit_code,date,status,created_at')), fmAllRows(()=>sb.from('unit_notes').select('delivery_unit_id')) ]);
+  const nc={}; notes.forEach(n=>{ nc[n.delivery_unit_id]=(nc[n.delivery_unit_id]||0)+1; });
+  const by=new Map(); rows.forEach(r=>{ const k=(r.date||'')+'|'+unitKey(r.unit_code); if(!by.has(k)) by.set(k,[]); by.get(k).push(r); });
+  const groups=[], renames=[];
+  by.forEach(g=>{
+    const key=unitKey(g[0].unit_code);
+    const sorted=g.slice().sort((a,b)=>((DV_STATUS_RANK[b.status]||0)-(DV_STATUS_RANK[a.status]||0)) || ((nc[b.id]||0)-(nc[a.id]||0)) || String(a.created_at||'').localeCompare(String(b.created_at||'')));
+    const keep=sorted[0];
+    if(g.length>1) groups.push({ key, date:g[0].date, keep, drop:sorted.slice(1) });
+    const cur=String(keep.unit_code||'').trim(), canon=normUnitCode(keep.unit_code);
+    if(canon && cur!==canon) renames.push({ id:keep.id, from:keep.unit_code, to:canon });
+  });
+  groups.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  return { total:rows.length, groups, renames, notesCount:nc };
+}
+function renderDupUnitsModal(){
+  const m=S.modal; const d=m.data;
+  if(!d) return modalWrap('مراجعة وحدات التسليم المتكررة', '<div style="padding:18px;text-align:center;color:var(--text-dim);">جاري فحص كل وحدات التسليم...</div>', true);
+  const dropN=d.groups.reduce((a,g)=>a+g.drop.length,0);
+  return modalWrap('مراجعة وحدات التسليم المتكررة', `
+    <div style="font-size:13px;line-height:1.9;margin-bottom:10px;">تم فحص <b>${d.total}</b> وحدة. الوحدة بتتعتبر متكررة لو كودها واحد في نفس اليوم بعد توحيد الحروف الكبيرة/الصغيرة وشيل النقط والكلام اللي جنب الرقم (مثال: <b>E2-g1-9-1.</b> = <b>E2-G1-9-1</b>).</div>
+    <div class="stat-row"><div class="stat coral"><div class="num">${d.groups.length}</div><div class="lbl">وحدة متكررة</div></div><div class="stat amber"><div class="num">${dropN}</div><div class="lbl">صف زايد هيتمسح</div></div><div class="stat blue"><div class="num">${d.renames.length}</div><div class="lbl">كود محتاج توحيد</div></div></div>
+    <div style="font-size:12px;color:var(--text-dim);margin:8px 0;">الصف اللي بيفضل: الأعلى حالة (تم الانتهاء ثم جاري ثم مجدولة)، وبعده اللي عليه ملاحظات، وبعده الأقدم. ملاحظات المشرف على الصفوف الزايدة بتتنقل للصف اللي بيفضل.</div>
+    ${d.groups.length?`<div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;">${d.groups.slice(0,80).map(g=>`<div style="padding:5px 0;border-bottom:1px dashed var(--line);font-size:12.5px;"><b>${esc(g.key)}</b> — ${esc(g.date)}: بيفضل <b>${esc(g.keep.unit_code)}</b> (${esc(STATUS_LABEL_DV(g.keep.status))}) · يتمسح: ${g.drop.map(x=>esc(x.unit_code)+' ('+esc(STATUS_LABEL_DV(x.status))+')').join('، ')}</div>`).join('')}${d.groups.length>80?`<div style="padding:6px;color:var(--text-dim);">... و${d.groups.length-80} كمان</div>`:''}</div>`:'<div style="padding:10px;color:var(--mint);font-weight:800;">مفيش وحدات متكررة 👌</div>'}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+      ${dropN?`<button class="primary-btn danger" id="dup-del-btn">🗑️ حذف المتكرر (${dropN})</button>`:''}
+      ${d.renames.length?`<button class="ghost-btn" id="dup-fix-btn">✏️ توحيد الأكواد (${d.renames.length})</button>`:''}
+    </div>
+    <div style="font-size:11.5px;color:var(--text-dim);margin-top:8px;">لو حذفت المتكرر الأول بيتحسب التوحيد على اللي فضل. مينفعش التراجع عن الحذف.</div>`, true);
+}
+async function dupUnitsOpen(){
+  S.modal={ type:'dupUnits', data:null }; render();
+  try{ const data=await dupUnitsScan(); if(S.modal&&S.modal.type==='dupUnits'){ S.modal.data=data; render(); } }
+  catch(e){ console.error(e); S.modal=null; render(); toast('تعذّر فحص الوحدات',false); }
+}
+function bindDupUnits(){
+  const del=document.getElementById('dup-del-btn'), fix=document.getElementById('dup-fix-btn');
+  if(del) del.onclick=async ()=>{
+    const d=S.modal&&S.modal.data; if(!d) return; const n=d.groups.reduce((a,g)=>a+g.drop.length,0);
+    if(!confirm('هتمسح '+n+' صف متكرر نهائيًا ويفضل صف واحد لكل وحدة. تكمل؟')) return;
+    del.disabled=true; let ok=0, fail=0;
+    for(const g of d.groups){ for(const x of g.drop){
+      try{ if(d.notesCount[x.id]){ const r=await sb.from('unit_notes').update({ delivery_unit_id:g.keep.id }).eq('delivery_unit_id',x.id); if(r.error) throw r.error; }
+           if(await dbDelete('delivery_units',x.id)) ok++; else fail++; }catch(e){ console.error(e); fail++; } } }
+    await loadDeliveries(); toast('اتمسح '+ok+' صف متكرر'+(fail?' — وتعذّر '+fail:''), !fail); dupUnitsOpen();
+  };
+  if(fix) fix.onclick=async ()=>{
+    const d=S.modal&&S.modal.data; if(!d) return;
+    if(!confirm('هتتوحد '+d.renames.length+' كود (حروف كبيرة، من غير نقط أو كلام زايد). تكمل؟')) return;
+    fix.disabled=true; let ok=0, fail=0;
+    for(let k=0;k<d.renames.length;k+=15){
+      await Promise.all(d.renames.slice(k,k+15).map(async r=>{ try{ if(await dbUpdate('delivery_units',r.id,{ unit_code:r.to })) ok++; else fail++; }catch(e){ fail++; } }));
+    }
+    await loadDeliveries(); toast('اتوحد '+ok+' كود'+(fail?' — وتعذّر '+fail:''), !fail); dupUnitsOpen();
+  };
+}
 function renderModal(){
   if(!S.modal) return '';
   const m=S.modal;
+  if(m.type==='dupUnits') return renderDupUnitsModal();
   if(m.type==='auditHist') return renderAuditHist();
   if(m.type==='ssForm') return renderSsForm();
   if(m.type==='mrEdit') return renderMrEdit();
@@ -6880,6 +6955,7 @@ function bindModalEvents(){
     pestUnitInput.oninput=()=>{ clearTimeout(pestPriceTimer); pestPriceTimer=setTimeout(updatePestPrice, 300); };
     pestTypeSel.onchange=updatePestPrice; updatePestPrice();
   }
+  bindDupUnits();
   const addKpiBtn=document.getElementById('add-kpi-btn');
   if(document.getElementById('kpi-auto-note')) bindKpiAuto(!!addKpiBtn);
   if(addKpiBtn) addKpiBtn.onclick=async ()=>{
@@ -6926,8 +7002,9 @@ function bindModalEvents(){
 async function handleModalSave(){
   const m=S.modal;
   if(m.type==='addDelivery'){
-    const unit_code=document.getElementById('m-unit-code').value.trim();
+    const unit_code=normUnitCode(document.getElementById('m-unit-code').value);
     if(!unit_code){ toast('اكتب كود الوحدة',false); return; }
+    { const dd=document.getElementById('m-unit-date').value; if((S.deliveries||[]).some(x=>x.date===dd && unitKey(x.unit_code)===unitKey(unit_code))){ toast('الوحدة دي موجودة قبل كده في اليوم ده',false); return; } }
     const row={ id:uid('dv'), unit_code, date:document.getElementById('m-unit-date').value, notes: document.getElementById('m-unit-notes').value.trim(), client_arrival_time:(document.getElementById('m-unit-arrival').value||null), special_instructions:((document.getElementById('m-unit-instr').value||'').trim()||null), status:'scheduled', created_by:S.session.user.id };
     if(await dbInsert('delivery_units',[row])){ await loadDeliveries(); S.modal=null; render(); toast('تمت الإضافة',true); }
   }
@@ -7066,12 +7143,12 @@ async function handleModalSave(){
     const date=document.getElementById('m-bd-date').value; if(!date){ toast('اختار التاريخ',false); return; }
     const defArr=document.getElementById('m-bd-arrival').value||null; const defInstr=(document.getElementById('m-bd-instr').value||'').trim()||null;
     const lines=(document.getElementById('m-bd-codes').value||'').split('\n').map(x=>x.trim()).filter(Boolean);
-    const seen=new Set((S.deliveries||[]).filter(d=>d.date===date).map(d=>String(d.unit_code).trim().toLowerCase()));
+    const seen=new Set((S.deliveries||[]).filter(d=>d.date===date).map(d=>unitKey(d.unit_code)));
     const rows=[]; let dup=0;
     lines.forEach(line=>{
       const parts=line.split(/\t|\|/).map(x=>x.trim());
-      const code=parts[0]; if(!code) return;
-      const key=code.toLowerCase(); if(seen.has(key)){ dup++; return; } seen.add(key);
+      const code=normUnitCode(parts[0]); if(!code) return;
+      const key=unitKey(code); if(seen.has(key)){ dup++; return; } seen.add(key);
       rows.push({ id:uid('dv'), unit_code:code, date, notes:'', client_arrival_time:((S._bdT&&S._bdT[code])||parseLooseTime(parts[1])||defArr), special_instructions:((parts[2]||'').trim()||defInstr), status:'scheduled', created_by:S.session.user.id });
     });
     if(!rows.length){ toast(dup?'كل الأكواد دي موجودة قبل كده في اليوم ده':'اكتب كود واحد على الأقل',false); return; }
