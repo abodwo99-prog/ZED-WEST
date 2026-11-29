@@ -532,7 +532,7 @@ const ASSET_ORA='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAClCAYAAADmt
    ===================================================================================== */
 const ZW = (function(){
   const st = { net:'online', syncing:false, authNeeded:false, justSynced:false, lastSync:0, uid:null };
-  const QUEUEABLE_RPC = new Set(['complete_facade_tower','cancel_facade_tower_completion','verify_enrol_team']);
+  const QUEUEABLE_RPC = new Set(['complete_facade_tower','cancel_facade_tower_completion','verify_enrol_team','verify_delete_face']);
   const FILTERS = new Set(['eq','neq','gt','gte','lt','lte','in','is','like','ilike','match','not','or','filter','contains','containedBy','overlaps']);
   const TABLE_AR = { delivery_units:'وحدة تسليم', unit_notes:'ملاحظة وحدة', paid_service_orders:'خدمة مدفوعة', pest_control_requests:'مكافحة حشرات', complaints:'شكوى', task_runs:'مهمة مجدولة', task_run_items:'بند مهمة', svc_items:'بند خدمة', svc_lists:'قائمة خدمة', svc_presence:'حضور خدمة', facade_works:'نظافة واجهات', waste_removal_jobs:'رفع مخلفات', urgent_tasks:'تاسك مستعجل', attendance_records:'حضور', daily_presence:'حضور اليوم', client_violations:'مخالفة عميل', client_violation_photos:'صورة مخالفة', side_service_units:'خدمة جانبية', notifications:'تنبيه', pest_schedule_done:'جدول مكافحة', hk_worker_counts:'عدد عمالة', hk_zone_assignments:'توزيع زون', hk_supervisor_assignments:'توزيع مشرف', card_handover:'استلام كروت' };
   const KIND_AR = { insert:'إضافة', update:'تعديل', upsert:'حفظ', delete:'حذف', rpc:'إجراء' };
@@ -1789,7 +1789,7 @@ function fvTeamCardHtml(){
   const nm=mine.filter(f=>f.gender==='m').length, nf=mine.filter(f=>f.gender==='f').length, nu=mine.length-nm-nf;
   const dis=open?'':'disabled';
   const col=g=>g==='m'?'#3b8be6':g==='f'?'#d6579a':'#6c757d';
-  const thumbs=mine.length?`<div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px;">${mine.map(f=>`<div style="position:relative;"><img data-fvz="1" src="${f.thumb}" style="width:64px;height:64px;border-radius:12px;object-fit:cover;border:2px solid ${col(f.gender)};cursor:zoom-in;"><button data-fv-flip="${f.id}" title="غيّر النوع" style="position:absolute;bottom:-4px;left:-4px;border:0;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:800;color:#fff;background:${col(f.gender)};cursor:pointer;">${f.gender==='m'?'ولد':f.gender==='f'?'بنت':'؟'}</button></div>`).join('')}</div><div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px;">النوع بيتحدد أوتوماتيك من الوجه — لو غلط دوس على علامة (ولد/بنت) تحت الصورة وبدّلها.</div>`:'';
+  const thumbs=mine.length?`<div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px;">${mine.map(f=>`<div style="position:relative;"><img data-fvz="1" src="${f.thumb}" style="width:64px;height:64px;border-radius:12px;object-fit:cover;border:2px solid ${col(f.gender)};cursor:zoom-in;"> <button data-fv-del="${f.id}" title="احذف الوجه ده" ${open?'':'disabled'} style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border:0;border-radius:50%;background:#d64545;color:#fff;font-size:12px;line-height:20px;padding:0;cursor:pointer;">✕</button><button data-fv-flip="${f.id}" title="غيّر النوع" style="position:absolute;bottom:-4px;left:-4px;border:0;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:800;color:#fff;background:${col(f.gender)};cursor:pointer;">${f.gender==='m'?'ولد':f.gender==='f'?'بنت':'؟'}</button></div>`).join('')}</div><div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px;">النوع بيتحدد أوتوماتيك من الوجه — لو غلط دوس على علامة (ولد/بنت) تحت الصورة وبدّلها. ولو وجه اتصوّر بالغلط دوس على ✕ فوق الصورة عشان تمسحه.</div>`:'';
   return `<div class="card" style="margin-bottom:14px;"><div style="font-weight:900;font-size:16px;margin-bottom:4px;">🧑‍🤝‍🧑 تسجيل فريقي الصبح</div>
     <div style="font-size:12.5px;color:${open?'var(--text-dim)':'var(--coral)'};margin-bottom:10px;">${open?'سجّل وجوه عمالتك لحد الساعة 10 ص — الولاد والبنات مع بعض، والنظام بيفرزهم':'تسجيل العمالة الصباحي اتقفل الساعة 10 ص'}</div>
     <div class="stat-row"><div class="stat blue"><div class="num">${nm}</div><div class="lbl">ولاد</div></div><div class="stat coral"><div class="num">${nf}</div><div class="lbl">بنات</div></div>${nu?`<div class="stat amber"><div class="num">${nu}</div><div class="lbl">غير محدد</div></div>`:''}<div class="stat mint"><div class="num">${mine.length}</div><div class="lbl">إجمالي فريقي</div></div></div>
@@ -1821,6 +1821,15 @@ async function fvEnrolTeam(append){
   if(res.error){ toast('تعذّر رفع الوجوه: '+res.error.message,false); return; }
   await loadVerify(); render();
   toast(res.queued||ZW.isOffline()? ('اتحفظ '+r.faces.length+' وجه على الموبايل — هيترفعوا أول ما النت يرجع') : (append?('اتضاف '+r.faces.length+' وجه لفريقك'):('تم رفع '+r.faces.length+' وجه')),true);
+}
+async function fvDeleteFace(id){
+  if(!fvEnrolOpen()){ toast('تسجيل الوجوه الصباحي اتقفل الساعة 10 ص',false); return; }
+  if(S.verify.session&&['calling','closed'].includes(S.verify.session.status)){ toast('مينفعش المسح دلوقتي — التحقق بدأ',false); return; }
+  if(!confirm('تمسح الوجه ده من فريقك؟')) return;
+  const res=await sb.rpc('verify_delete_face',{ p_id:id, p_captured:new Date().toISOString() });
+  if(res.error){ toast('تعذّر المسح: '+res.error.message,false); return; }
+  S.verify.faces=(S.verify.faces||[]).filter(f=>f.id!==id);
+  render(); toast(res.queued||ZW.isOffline()?'اتحفظ المسح — هيتنفذ أول ما النت يرجع':'تم مسح الوجه',true);
 }
 async function fvFlipGender(id){
   const f=(S.verify.faces||[]).find(z=>z.id===id); if(!f) return;
@@ -1884,6 +1893,7 @@ function bindVerify(){
   if(b('fv-team-scan')) b('fv-team-scan').onclick=()=>fvEnrolTeam(false);
   if(b('fv-team-add')) b('fv-team-add').onclick=()=>fvEnrolTeam(true);
   document.querySelectorAll('[data-fv-flip]').forEach(x=>x.onclick=(ev)=>{ ev.stopPropagation(); fvFlipGender(x.dataset.fvFlip); });
+  document.querySelectorAll('[data-fv-del]').forEach(x=>x.onclick=(ev)=>{ ev.stopPropagation(); fvDeleteFace(x.dataset.fvDel); });
   if(b('fv-enrol-worker')) b('fv-enrol-worker').onclick=()=>fvEnrolScan('worker');
   if(b('fv-enrol-worker-add')) b('fv-enrol-worker-add').onclick=()=>fvEnrolScan('worker',true);
   if(b('fv-enrol-sup')) b('fv-enrol-sup').onclick=()=>fvEnrolScan('supervisor');
