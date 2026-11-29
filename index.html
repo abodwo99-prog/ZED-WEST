@@ -2000,7 +2000,7 @@ async function fmSafe(p,tag){ try{ return await p; }catch(e){ console.warn('fm',
 async function fmCollect(month){
   const y=month.slice(0,4), ys=y+'-01-01', from=month+'-01', to=fmShift(month,1)+'-01', pfrom=fmShift(month,-1)+'-01', prev=fmShift(month,-1);
   const [dv,ord,ss,cmp,runs,lists,items,logs,sups,invs,kpis,inps,wjobs]=await Promise.all([
-    fmSafe(fmAllRows(()=>sb.from('delivery_units').select('unit_code,date').gte('date',from).lt('date',to)),'delivery_units'),
+    fmSafe(fmAllRows(()=>sb.from('delivery_units').select('unit_code,date,status').gte('date',from).lt('date',to)),'delivery_units'),
     fmSafe(fmAllRows(()=>sb.from('paid_service_orders').select('order_type,scheduled_date,status,approval_status,price').eq('status','completed').gte('scheduled_date',from).lt('scheduled_date',to)),'paid_service_orders'),
     fmSafe(fmAllRows(()=>sb.from('side_service_units').select('service_type,date,status').gte('date',from).lt('date',to)),'side_service_units'),
     fmSafe(fmAllRows(()=>sb.from('complaints').select('date,status').gte('date',pfrom).lt('date',to)),'complaints'),
@@ -2024,7 +2024,7 @@ function fmBuildModel(r,draft){
   const inMonth=d=>d>=r.from && d<r.to;
   const norm=c=>unitKey(c);
   // revenue
-  const uMonth=new Set(r.dv.filter(x=>inMonth(x.date)).map(x=>norm(x.unit_code)).filter(Boolean));
+  const uMonth=new Set(r.dv.filter(x=>inMonth(x.date) && x.status!=='cancelled').map(x=>norm(x.unit_code)).filter(Boolean));
   const okOrd=r.ord.filter(o=>orderApproved(o));
   const sumType=(t,f)=>okOrd.filter(o=>o.order_type===t && f(o.scheduled_date)).reduce((s,o)=>s+(+o.price||0),0);
   const cntType=t=>okOrd.filter(o=>o.order_type===t && inMonth(o.scheduled_date)).length;
@@ -2719,6 +2719,7 @@ function renderDeliveries(){
         <option value="scheduled" ${d.status==='scheduled'?'selected':''}>مجدولة</option>
         <option value="in_progress" ${d.status==='in_progress'?'selected':''}>جاري العمل</option>
         <option value="completed" ${d.status==='completed'?'selected':''}>تم الانتهاء</option>
+        <option value="cancelled" ${d.status==='cancelled'?'selected':''}>تم الإلغاء</option>
         ${d.status==='postponed'?'<option value="postponed" selected>تم التأجيل (قديم)</option>':''}
       </select>${d.status==='postponed'&&d.postpone_reason?`<div style="font-size:10.5px;color:var(--text-dim);margin-top:3px;white-space:normal;max-width:170px;">${esc(d.postpone_reason)}</div>`:''}` : statusBadge(d.status)}</td>
       <td style="white-space:normal;min-width:150px;max-width:260px;word-break:break-word;line-height:1.6;">${esc(d.notes||'-')}</td>
@@ -6125,7 +6126,7 @@ function renderReportsMain(){
   if(type==='all'){
     const attendanceTotal = attendance.reduce((s,a)=> s+a.site_manager_count+a.site_admin_count+a.senior_supervisor_count+a.supervisor_count+a.worker_count, 0);
     return toolbar + `<div class="stat-row">
-      <div class="stat mint"><div class="num">${deliv.filter(d=>d.status==='completed').length}/${deliv.length}</div><div class="lbl">وحدات تسليم منجزة</div></div>
+      <div class="stat mint"><div class="num">${deliv.filter(d=>d.status==='completed').length}/${deliv.filter(d=>d.status!=='cancelled').length}</div><div class="lbl">وحدات تسليم منجزة</div></div>
       <div class="stat blue"><div class="num">${orders.filter(o=>o.status==='completed').length}/${orders.length}</div><div class="lbl">أوردرات خدمة مدفوعة منجزة</div></div>
       <div class="stat ink"><div class="num">${waste.filter(w=>w.status==='completed').length}/${waste.length}</div><div class="lbl">رفع مخلفات منجزة</div></div>
       <div class="stat ink"><div class="num">${checklist.filter(c=>c.status==='completed').length}/${checklist.length}</div><div class="lbl">مهمات مجدولة منجزة</div></div>
@@ -6275,7 +6276,7 @@ function renderSupervisorTodayBase(){
           <select data-my-dv="${d.id}">
             <option value="scheduled" ${d.status==='scheduled'?'selected':''}>مجدولة</option>
             <option value="in_progress" ${d.status==='in_progress'?'selected':''}>جاري العمل</option>
-            <option value="completed" ${d.status==='completed'?'selected':''}>تم الانتهاء</option>
+            <option value="completed" ${d.status==='completed'?'selected':''}>تم الانتهاء</option><option value="cancelled" ${d.status==='cancelled'?'selected':''}>تم الإلغاء</option>
             ${d.status==='postponed'?'<option value="postponed" selected>تم التأجيل (قديم)</option>':''}
           </select>
         </div>
