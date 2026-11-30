@@ -6118,11 +6118,13 @@ function renderReportsMain(){
       <option value="waste" ${type==='waste'?'selected':''}>رفع المخلفات</option>
       <option value="checklist" ${type==='checklist'?'selected':''}>المهمات المجدولة</option>
       <option value="attendance" ${type==='attendance'?'selected':''}>الحضور</option>
+      <option value="manpower" ${type==='manpower'?'selected':''}>عجز العمالة</option>
     </select></div>
     <button class="ghost-btn" id="rp-go">تحديث</button>
     <button class="primary-btn" id="rp-export">📊 تصدير Excel</button>
   </div>`;
 
+  if(type==='manpower') return toolbar+`<div style="font-size:12px;color:var(--text-dim);margin-bottom:10px;">تقرير عجز العمالة بيتحسب على الشهر (اختار الشهر من الخانة تحت) — مش على فترة "من / إلى".</div>`+renderMpSection();
   if(type==='all'){
     const attendanceTotal = attendance.reduce((s,a)=> s+a.site_manager_count+a.site_admin_count+a.senior_supervisor_count+a.supervisor_count+a.worker_count, 0);
     return toolbar + `<div class="stat-row">
@@ -6163,6 +6165,7 @@ function renderReportsMain(){
   </tbody></table></div>`;
 }
 function bindReportsMain(){
+  bindMpSection();
   ensureTaskHistory(S.reportFrom).then(ok=>{ if(ok) render(); });   // الافتراضي آخر 30 يوم → بيجيب المهمات الأقدم من 14 يوم مرة واحدة
   document.getElementById('rp-go').onclick=()=>{
     S.reportFrom=document.getElementById('rp-from').value;
@@ -6210,6 +6213,23 @@ async function exportReportExcel(){
   if(want('waste')) addSheet(data.waste, 'رفع المخلفات', [['description','الوصف'],['date','التاريخ'],['status','الحالة',statusFmt],['reason','السبب']]);
   if(want('checklist')) addSheet(data.checklist, 'المهمات المجدولة', [['date','التاريخ'],['list_name','القائمة'],['status','الحالة',(v,r)=>v==='completed'?'تم اعتمادها':(r.supervisor_marked_done?'بانتظار اعتماد المشرف الأول':((r.date<S.today || taskMissed((S.taskLists||[]).find(l=>l.id===r.list_id),r))?'أُغلقت قبل الإنجاز':'قيد التنفيذ'))],['assigned_to','مسندة إلى',v=>shownName(v)||''],['rework_count','مرات إعادة التنفيذ']]);
   if(want('attendance')) addSheet(data.attendance, 'الحضور', [['date','التاريخ'],['shift','الوردية',shiftFmt],['site_manager_count','مدير موقع'],['site_admin_count','إداري موقع'],['senior_supervisor_count','مشرف أول'],['supervisor_count','مشرف'],['worker_count','عامل'],['status','الحالة',statusFmt]]);
+  if(type==='manpower'){
+    if(!S.mpLoaded){ await Promise.all([loadMpSettings(), loadAttendance()]); }
+    const month=S.mpMonth||S.today.slice(0,7), md=mpCompute(month);
+    const roleLbl=Object.fromEntries(MP_ROLES.map(x=>[x[0],x[1]])), shLbl=Object.fromEntries(MP_SHIFTS);
+    const r1=x=>Math.round((x||0)*10)/10, sum=[], det=[];
+    MP_PHASES.forEach(([ph,label])=>{
+      const P=md[ph]; let tReq=0, tShort=0, tHeads=0;
+      Object.values(P.rows).filter(r=>r.req>0||r.act>0).forEach(r=>{
+        sum.push({ 'الشهر':month, 'المرحلة':label, 'الوردية':shLbl[r.sh], 'الفئة':roleLbl[r.r], 'المطلوب/يوم':r.days?r1(r.req/r.days):mpReq(ph,r.sh,r.r), 'أيام':r.days, 'المطلوب (يوم عمل)':r1(r.reqEff), 'الحاضر':r.act, 'العجز':r.short, 'راحات مسموحة':r1(r.allow), 'العجز بعد الراحات':r1(r.net), 'اليومية (ج.م)':r.rate, 'الخصم (ج.م)':Math.round(r.amount) });
+        tReq+=r.reqEff*r.rate; tShort+=r.amount; tHeads+=r.net;
+      });
+      sum.push({ 'الشهر':month, 'المرحلة':label, 'الوردية':'الإجمالي', 'الفئة':'', 'المطلوب/يوم':'', 'أيام':'', 'المطلوب (يوم عمل)':'', 'الحاضر':'', 'العجز':'', 'راحات مسموحة':'', 'العجز بعد الراحات':r1(tHeads), 'اليومية (ج.م)':'اليوميات المطلوبة: '+Math.round(tReq), 'الخصم (ج.م)':Math.round(tShort) });
+      P.days.forEach(d=>d.roles.filter(x=>x.req>0).forEach(x=>det.push({ 'المرحلة':label, 'التاريخ':d.date, 'الوردية':shLbl[d.sh], 'الفئة':roleLbl[x.r], 'المطلوب':x.req, 'الحاضر':x.act, 'العجز':x.short, 'قيمة العجز (ج.م)':Math.round(x.amount), 'تسجيل الحضور':d.missing?'لم يُسجَّل — محسوب كله غياب':'مسجّل' })));
+    });
+    if(sum.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sum), 'عجز العمالة - ملخص');
+    if(det.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(det), 'عجز العمالة - يوم بيوم');
+  }
   if(!wb.SheetNames.length){ toast('لا توجد بيانات في هذه الفترة',false); return; }
   const wbout = XLSX.write(wb, { bookType:'xlsx', type:'array' });
   const blob = new Blob([wbout], { type:'application/octet-stream' });
