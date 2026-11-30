@@ -5722,7 +5722,7 @@ function renderMpSection(){
   return `<div style="margin-bottom:18px;">
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
       <h3 style="margin:0;font-size:15px;">عجز العمالة (Manpower)</h3>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input type="month" id="mp-month" value="${esc(month)}" style="max-width:160px;"><button class="ghost-btn" data-mp-settings="1">⚙️ تعديل أعداد العقد والأسعار</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input type="month" id="mp-month" value="${esc(month)}" style="max-width:160px;"><button class="ghost-btn" id="mp-pdf">🖨️ طباعة / PDF (للمورد)</button><button class="ghost-btn" data-mp-settings="1">⚙️ تعديل أعداد العقد والأسعار</button></div>
     </div>
     <div class="card" style="margin-bottom:14px;"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
       <div><div style="font-size:12px;color:var(--text-dim);">إجمالي الخصم (المرحلتين)</div><div style="font-size:22px;font-weight:800;color:var(--coral);">${mpEgp(totalShort)}</div></div>
@@ -5748,7 +5748,45 @@ async function saveMpSettings(){
   if(error){ toast('حصل خطأ: '+error.message,false); return; }
   await loadMpSettings(); S.modal=S.mpReturn||null; S.mpReturn=null; render(); toast('تم حفظ أعداد العقد والأسعار',true);
 }
+
+/* ---- تقرير عجز العمالة PDF/طباعة: نفس ألوان وشكل النظام (بيتبعت للمورد) ---- */
+function mpExportPdf(){
+  if(!S.mpLoaded){ toast('استنى لحد ما التقرير يظهر',false); return; }
+  const month=S.mpMonth||S.today.slice(0,7);
+  const tmp=document.createElement('div'); tmp.innerHTML=renderMpSection();
+  const ctl=tmp.querySelector('#mp-month'); if(ctl&&ctl.parentElement) ctl.parentElement.remove();   // شيل الأزرار والخانات
+  tmp.querySelectorAll('[data-mp-settings],#mp-pdf').forEach(x=>x.remove());
+  tmp.querySelectorAll('details').forEach(d=>d.setAttribute('open',''));
+  tmp.querySelectorAll('summary').forEach(x=>{ x.style.listStyle='none'; });
+  const sup=(S.modal&&S.modal.type==='supplierDetail')? (S.suppliers||[]).find(x=>x.id===S.modal.id) : null;
+  const [y,mo]=month.split('-'); const mn=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'][+mo-1]+' '+y;
+  const css=`:root{--ink:#0E3A6E;--ink-2:#145090;--mint:#1E6FCF;--mint-light:#E5EFFB;--brand:#3B8BE6;--sand:#F5F5F5;--paper:#FFFFFF;--amber:#DA8B1F;--amber-light:#FBF0DD;--coral:#D9483B;--coral-light:#FCE7E5;--blue:#0E8F9C;--line:#DFE5EE;--text:#1B2028;--text-dim:#66707F;--radius:14px;--shadow:0 2px 10px rgba(14,58,110,.06),0 1px 2px rgba(14,58,110,.08)}
+*{box-sizing:border-box}@page{size:A4 landscape;margin:9mm}html,body{margin:0;padding:0;background:#fff}
+body{-webkit-print-color-adjust:exact;print-color-adjust:exact;color:var(--text);font-family:'Tajawal',Arial,sans-serif;direction:rtl}h1,h2,h3{font-family:'Cairo','Tajawal',Arial,sans-serif}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);page-break-inside:auto}
+.stat-row{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+.stat{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.stat:before{content:'';position:absolute;top:0;right:0;left:0;height:3px;background:var(--line)}
+.stat.mint .num{color:var(--mint)}.stat.mint:before{background:var(--mint)}.stat.coral .num{color:var(--coral)}.stat.coral:before{background:var(--coral)}
+.stat .num{font-family:'Cairo';font-weight:900;font-size:22px;line-height:1}.stat .lbl{font-size:11.5px;color:var(--text-dim);margin-top:6px;font-weight:700}
+table{border-collapse:collapse;width:100%}tr{page-break-inside:avoid}thead{display:table-header-group}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--ink);padding-bottom:8px;margin-bottom:14px}
+.hd h1{margin:0;font-size:20px;color:var(--ink)}.hd .sub{font-size:12.5px;color:var(--text-dim);margin-top:3px}
+.sig{display:flex;justify-content:space-between;font-size:13px;margin-top:34px}`;
+  const title='تقرير عجز العمالة - '+month;
+  const doc='<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>'+title+'</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet"><style>'+css+'</style></head><body>'
+    +'<div class="hd"><div><h1>تقرير عجز العمالة (Manpower)</h1><div class="sub">Ora Property Management — Zed West'+(sup?' — '+esc(sup.name):'')+'</div></div><div style="font-weight:800;font-size:15px;color:var(--ink);">'+mn+'</div></div>'
+    +tmp.innerHTML
+    +'<div class="sig"><div>OPM Soft Service Manager:<br><br>....................................</div><div>Provider Rep:<br><br>....................................</div></div></body></html>';
+  const fr=document.createElement('iframe'); fr.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  document.body.appendChild(fr);
+  const w=fr.contentWindow; w.document.open(); w.document.write(doc); w.document.close();
+  const old=document.title; document.title=title;
+  setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){ toast('تعذّر فتح الطباعة',false); } setTimeout(()=>{ document.title=old; fr.remove(); },1500); },900);
+  toast('اختار "حفظ كـ PDF" من نافذة الطباعة',true);
+}
 function bindMpSection(){
+  const pdfB=document.getElementById('mp-pdf'); if(pdfB) pdfB.onclick=mpExportPdf;
   const mm=document.getElementById('mp-month'); if(mm) mm.onchange=()=>{ if(mm.value){ S.mpMonth=mm.value; render(); } };
   document.querySelectorAll('[data-mp-settings]').forEach(b=>b.onclick=()=>{ S.mpReturn=(S.modal&&S.modal.type==='supplierDetail')? S.modal : null; S.modal={ type:'mpSettings' }; render(); });
 }
