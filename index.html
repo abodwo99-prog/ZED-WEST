@@ -6450,10 +6450,15 @@ function dedupeDeliveries(list){   // الوحدة المتكررة في نفس 
   const keep=new Set(best.values()); return (list||[]).filter(d=>keep.has(d));
 }
 function STATUS_LABEL_DV(st){ return ({ scheduled:'مجدولة', in_progress:'جاري العمل', completed:'تم الانتهاء', postponed:'مؤجلة', cancelled:'ملغية' })[st]||st||'-'; }
-async function dupUnitsScan(){
-  const [rows,notes]=await Promise.all([ fmAllRows(()=>sb.from('delivery_units').select('id,unit_code,date,status,created_at')), fmAllRows(()=>sb.from('unit_notes').select('delivery_unit_id')) ]);
-  const nc={}; notes.forEach(n=>{ nc[n.delivery_unit_id]=(nc[n.delivery_unit_id]||0)+1; });
+function dupMonthBounds(month){ const [y,m]=month.split('-').map(Number); const nx=new Date(Date.UTC(y,m,1)); return { from:month+'-01', to:nx.getUTCFullYear()+'-'+String(nx.getUTCMonth()+1).padStart(2,'0')+'-01' }; }
+async function dupUnitsScan(month){
+  const b=dupMonthBounds(month);
+  const rows=await fmAllRows(()=>sb.from('delivery_units').select('id,unit_code,date,status,created_at').gte('date',b.from).lt('date',b.to));
   const by=new Map(); rows.forEach(r=>{ const k=(r.date||'')+'|'+unitKey(r.unit_code); if(!by.has(k)) by.set(k,[]); by.get(k).push(r); });
+  // ملاحظات المشرفين: بنجيبها للصفوف المتكررة بس
+  const dupIds=[]; by.forEach(g=>{ if(g.length>1) g.forEach(r=>dupIds.push(r.id)); });
+  const nc={};
+  for(let k=0;k<dupIds.length;k+=100){ const n=await fmAllRows(()=>sb.from('unit_notes').select('delivery_unit_id').in('delivery_unit_id',dupIds.slice(k,k+100))); n.forEach(x=>{ nc[x.delivery_unit_id]=(nc[x.delivery_unit_id]||0)+1; }); }
   const groups=[], renames=[];
   by.forEach(g=>{
     const key=unitKey(g[0].unit_code);
@@ -6464,29 +6469,34 @@ async function dupUnitsScan(){
     if(canon && cur!==canon) renames.push({ id:keep.id, from:keep.unit_code, to:canon });
   });
   groups.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  return { total:rows.length, groups, renames, notesCount:nc };
+  return { month, total:rows.length, groups, renames, notesCount:nc };
+}
+function dupMonthPicker(month){
+  return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;"><label style="font-weight:800;font-size:13px;">الشهر اللي هراجعه:</label><input type="month" id="dup-month" value="${esc(month)}" style="max-width:170px;"><span style="font-size:11.5px;color:var(--text-dim);">المراجعة والحذف والتوحيد على الشهر ده بس</span></div>`;
 }
 function renderDupUnitsModal(){
-  const m=S.modal; const d=m.data;
-  if(!d) return modalWrap('مراجعة وحدات التسليم المتكررة', '<div style="padding:18px;text-align:center;color:var(--text-dim);">جاري فحص كل وحدات التسليم...</div>', true);
+  const m=S.modal; const d=m.data; const month=m.month||S.dupMonth;
+  if(!d) return modalWrap('مراجعة وحدات التسليم المتكررة', dupMonthPicker(month)+'<div style="padding:18px;text-align:center;color:var(--text-dim);">جاري فحص وحدات الشهر...</div>', true);
   const dropN=d.groups.reduce((a,g)=>a+g.drop.length,0);
-  return modalWrap('مراجعة وحدات التسليم المتكررة', `
-    <div style="font-size:13px;line-height:1.9;margin-bottom:10px;">تم فحص <b>${d.total}</b> وحدة. الوحدة بتتعتبر متكررة لو كودها واحد في نفس اليوم بعد توحيد الحروف الكبيرة/الصغيرة وشيل النقط والكلام اللي جنب الرقم (مثال: <b>E2-g1-9-1.</b> = <b>E2-G1-9-1</b>).</div>
+  return modalWrap('مراجعة وحدات التسليم المتكررة', dupMonthPicker(month)+`
+    <div style="font-size:13px;line-height:1.9;margin-bottom:10px;">تم فحص <b>${d.total}</b> وحدة في شهر <b>${esc(month)}</b>. الوحدة بتتعتبر متكررة لو كودها واحد في نفس اليوم بعد توحيد الحروف الكبيرة/الصغيرة وشيل النقط والكلام اللي جنب الرقم (مثال: <b>E2-g1-9-1.</b> = <b>E2-G1-9-1</b>).</div>
     <div class="stat-row"><div class="stat coral"><div class="num">${d.groups.length}</div><div class="lbl">وحدة متكررة</div></div><div class="stat amber"><div class="num">${dropN}</div><div class="lbl">صف زايد هيتمسح</div></div><div class="stat blue"><div class="num">${d.renames.length}</div><div class="lbl">كود محتاج توحيد</div></div></div>
     <div style="font-size:12px;color:var(--text-dim);margin:8px 0;">الصف اللي بيفضل: الأعلى حالة (تم الانتهاء ثم جاري ثم مجدولة)، وبعده اللي عليه ملاحظات، وبعده الأقدم. ملاحظات المشرف على الصفوف الزايدة بتتنقل للصف اللي بيفضل.</div>
-    ${d.groups.length?`<div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;">${d.groups.slice(0,80).map(g=>`<div style="padding:5px 0;border-bottom:1px dashed var(--line);font-size:12.5px;"><b>${esc(g.key)}</b> — ${esc(g.date)}: بيفضل <b>${esc(g.keep.unit_code)}</b> (${esc(STATUS_LABEL_DV(g.keep.status))}) · يتمسح: ${g.drop.map(x=>esc(x.unit_code)+' ('+esc(STATUS_LABEL_DV(x.status))+')').join('، ')}</div>`).join('')}${d.groups.length>80?`<div style="padding:6px;color:var(--text-dim);">... و${d.groups.length-80} كمان</div>`:''}</div>`:'<div style="padding:10px;color:var(--mint);font-weight:800;">مفيش وحدات متكررة 👌</div>'}
+    ${d.groups.length?`<div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;">${d.groups.slice(0,80).map(g=>`<div style="padding:5px 0;border-bottom:1px dashed var(--line);font-size:12.5px;"><b>${esc(g.key)}</b> — ${esc(g.date)}: بيفضل <b>${esc(g.keep.unit_code)}</b> (${esc(STATUS_LABEL_DV(g.keep.status))}) · يتمسح: ${g.drop.map(x=>esc(x.unit_code)+' ('+esc(STATUS_LABEL_DV(x.status))+')').join('، ')}</div>`).join('')}${d.groups.length>80?`<div style="padding:6px;color:var(--text-dim);">... و${d.groups.length-80} كمان</div>`:''}</div>`:'<div style="padding:10px;color:var(--mint);font-weight:800;">مفيش وحدات متكررة في الشهر ده 👌</div>'}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-      ${dropN?`<button class="primary-btn danger" id="dup-del-btn">🗑️ حذف المتكرر (${dropN})</button>`:''}
+      ${dropN?`<button class="primary-btn danger" id="dup-del-btn">🗑️ حذف المتكرر في ${esc(month)} (${dropN})</button>`:''}
       ${d.renames.length?`<button class="ghost-btn" id="dup-fix-btn">✏️ توحيد الأكواد (${d.renames.length})</button>`:''}
     </div>
     <div style="font-size:11.5px;color:var(--text-dim);margin-top:8px;">لو حذفت المتكرر الأول بيتحسب التوحيد على اللي فضل. مينفعش التراجع عن الحذف.</div>`, true);
 }
 async function dupUnitsOpen(){
-  S.modal={ type:'dupUnits', data:null }; render();
-  try{ const data=await dupUnitsScan(); if(S.modal&&S.modal.type==='dupUnits'){ S.modal.data=data; render(); } }
+  const month=S.dupMonth||(S.deliveryDate||S.today||todayStr()).slice(0,7); S.dupMonth=month;
+  S.modal={ type:'dupUnits', data:null, month }; render();
+  try{ const data=await dupUnitsScan(month); if(S.modal&&S.modal.type==='dupUnits'&&S.modal.month===month){ S.modal.data=data; render(); } }
   catch(e){ console.error(e); S.modal=null; render(); toast('تعذّر فحص الوحدات',false); }
 }
 function bindDupUnits(){
+  const dm=document.getElementById('dup-month'); if(dm) dm.onchange=()=>{ if(dm.value){ S.dupMonth=dm.value; dupUnitsOpen(); } };
   const del=document.getElementById('dup-del-btn'), fix=document.getElementById('dup-fix-btn');
   if(del) del.onclick=async ()=>{
     const d=S.modal&&S.modal.data; if(!d) return; const n=d.groups.reduce((a,g)=>a+g.drop.length,0);
