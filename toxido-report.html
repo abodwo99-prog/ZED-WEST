@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تقرير عجز العمالة — TOXIDO</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E3A6E;--mint:#1E6FCF;--mint-light:#E5EFFB;--sand:#F5F8FC;--paper:#fff;--amber:#DA8B1F;--amber-light:#FBF0DD;--coral:#D9483B;--coral-light:#FCE7E5;--green:#1E8E4E;--green-light:#E3F4EA;--line:#DFE5EE;--text:#1B2028;--text-dim:#66707F;--radius:14px;--shadow:0 2px 10px rgba(14,58,110,.06),0 1px 2px rgba(14,58,110,.08)}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#EEF2F8}
+body{color:var(--text);font-family:'Tajawal',Arial,sans-serif;direction:rtl;padding:18px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,h3{font-family:'Cairo','Tajawal',Arial,sans-serif}
+.wrap{max-width:1100px;margin:0 auto}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);margin-bottom:12px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.bar label{display:block;font-size:12px;color:var(--text-dim);margin-bottom:3px}
+input[type=month]{padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit}
+button{padding:9px 16px;border:0;border-radius:10px;background:var(--ink);color:#fff;font:inherit;font-weight:800;cursor:pointer}
+button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--ink);padding-bottom:8px;margin-bottom:14px}
+.hd h1{margin:0;font-size:20px;color:var(--ink)}.hd .sub{font-size:12.5px;color:var(--text-dim);margin-top:3px}
+.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.stat:before{content:'';position:absolute;top:0;right:0;left:0;height:3px;background:var(--line)}
+.stat.mint:before{background:var(--mint)}.stat.coral:before{background:var(--coral)}.stat.green:before{background:var(--green)}
+.stat .num{font-family:'Cairo';font-weight:900;font-size:21px;line-height:1.1}.stat.mint .num{color:var(--mint)}.stat.coral .num{color:var(--coral)}.stat.green .num{color:var(--green)}
+.stat .lbl{font-size:11.5px;color:var(--text-dim);margin-top:6px;font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{background:var(--ink);color:#fff;padding:7px 6px;text-align:center;font-weight:800;white-space:nowrap}
+td{padding:6px;text-align:center;border-bottom:1px solid var(--line)}
+tr:nth-child(even) td{background:var(--sand)}
+tr.tot td{background:var(--mint-light)!important;font-weight:900;color:var(--ink)}
+.pos{color:var(--green);font-weight:800}.neg{color:var(--coral);font-weight:800}
+.ph{font-family:'Cairo';font-size:15px;color:var(--ink);margin:14px 0 6px}
+.scroll{overflow-x:auto}
+.sig{display:flex;justify-content:space-between;font-size:13px;margin-top:34px}
+.note{font-size:12px;color:var(--text-dim);line-height:1.9}
+.msg{padding:30px;text-align:center;color:var(--text-dim)}
+@media print{
+  @page{size:A4 landscape;margin:9mm}
+  html,body{background:#fff}body{padding:0}
+  .noprint{display:none!important}
+  .card{box-shadow:none}
+  tr{page-break-inside:avoid}thead{display:table-header-group}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card noprint">
+    <div class="bar">
+      <div><label>الشهر</label><input type="month" id="month"></div>
+      <button id="go">عرض التقرير</button>
+      <button id="print" class="ghost">🖨️ طباعة / حفظ PDF</button>
+    </div>
+    <p class="note" style="margin:10px 0 0;">صفحة مستقلة لمرة واحدة: بتقرا أعداد الحضور من النظام <b>بدون أي حفظ أو تغيير</b>، وبتحسب للمقاول TOXIDO الأعداد كلها <b>بما فيها الزيادة</b> (الزيادة في يوم بتعوّض النقص في يوم تاني). حساب النظام الأصلي مش بيتأثر ولا بيتغيّر.</p>
+  </div>
+  <div id="out"><div class="msg">جاري التحميل...</div></div>
+</div>
+<script src="supabase.js"></script>
+<script>
+const SUPABASE_URL='https://msszjzechwurofsrjydt.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_xtYKER8VsZPhQSBVmclExg_aQv_-xZZ';
+const CONTRACTOR='TOXIDO';
+const ROLES=[['manager','مدير موقع','site_manager_count'],['senior','مشرف أول','senior_supervisor_count'],['supervisor','مشرف','supervisor_count'],['worker','عامل','worker_count']];
+const PHASES=[['P1','المرحلة الأولى'],['P2','المرحلة الثانية']];
+const SHIFTS=[['morning','الصباحية'],['evening','المسائية']];
+const REST_DAYS=4, REST_ROLES=['manager','senior','supervisor'];
+const DEF_RATES={ manager:1012, senior:730, supervisor:644, worker:541 };
+const DEF_REQ={ morning:{ manager:0, senior:1, supervisor:9, worker:40 }, evening:{ manager:0, senior:1, supervisor:2, worker:15 } };
+const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const egp=n=>Number(Math.round(n||0)).toLocaleString('en-US');
+const n1=n=>{ const r=Math.round((n||0)*10)/10; return Number.isInteger(r)?String(r):r.toFixed(1); };
+const MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const SHL=Object.fromEntries(SHIFTS), RL=Object.fromEntries(ROLES.map(x=>[x[0],x[1]]));
+function todayCairo(){ const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); return p; }
+
+function computeAll(month, recs, st, today){
+  const [y,mo]=month.split('-').map(Number), dim=new Date(Date.UTC(y,mo,0)).getUTCDate();
+  const val=(k,d)=>{ const v=st[k]; return (v===undefined||v===null||v==='')?d:Number(v); };
+  const rate=r=>val('rate_'+r,DEF_RATES[r]), req=(ph,sh,r)=>val('req_'+ph+'_'+sh+'_'+r,DEF_REQ[sh][r]);
+  const find=(date,label,sh)=>{ const c=recs.filter(a=>a.date===date&&a.phase===label&&a.shift===sh); return c.length?c[c.length-1]:null; };
+  const res=PHASES.map(([ph,label])=>{
+    const P={ ph,label,rows:{},days:[],reqVal:0,tx:0,sys:0,txHeads:0,sysHeads:0,missing:0 };
+    SHIFTS.forEach(([sh])=>ROLES.forEach(([r])=>{ P.rows[sh+'_'+r]={ sh,r,days:0,req:0,act:0,short:0,rate:rate(r) }; }));
+    for(let d=1;d<=dim;d++){
+      const date=month+'-'+String(d).padStart(2,'0'); if(date>today) break;
+      SHIFTS.forEach(([sh])=>{
+        const rec=find(date,label,sh); if(date===today&&!rec) return;
+        if(!rec) P.missing++;
+        const roles=[]; let any=false;
+        ROLES.forEach(([r,,col])=>{
+          const q=req(ph,sh,r), a=rec?(+rec[col]||0):0, row=P.rows[sh+'_'+r];
+          row.days++; row.req+=q; row.act+=a; row.short+=Math.max(0,q-a);
+          roles.push({ r,q,a }); if(a!==q) any=true;
+        });
+        if(any||!rec) P.days.push({ date,sh,missing:!rec,roles });
+      });
+    }
+    Object.values(P.rows).forEach(row=>{
+      const off=REST_ROLES.includes(row.r)?REST_DAYS/dim:0;
+      row.allow=row.req*off; row.diff=row.act-row.req;
+      row.txNet=Math.max(0,row.req-row.act-row.allow);          // حساب المقاول: الزيادة بتعوّض النقص
+      row.sysNet=Math.max(0,row.short-row.allow);               // حساب النظام الأصلي (للمقارنة على الشاشة بس)
+      row.txAmt=row.txNet*row.rate; row.sysAmt=row.sysNet*row.rate;
+      P.reqVal+=(row.req-row.allow)*row.rate; P.tx+=row.txAmt; P.sys+=row.sysAmt; P.txHeads+=row.txNet; P.sysHeads+=row.sysNet;
+    });
+    return P;
+  });
+  return { month, dim, phases:res };
+}
+
+function render(data){
+  const [y,mo]=data.month.split('-'), mn=MONTHS[+mo-1]+' '+y;
+  const tx=data.phases.reduce((a,p)=>a+p.tx,0), sys=data.phases.reduce((a,p)=>a+p.sys,0), req=data.phases.reduce((a,p)=>a+p.reqVal,0);
+  const surplus=data.phases.reduce((a,p)=>a+Object.values(p.rows).reduce((b,r)=>b+Math.max(0,r.diff),0),0);
+  let h=`<div class="card"><div class="hd"><div><h1>تقرير عجز العمالة (Manpower)</h1><div class="sub">Ora Property Management — Zed West — المقاول: <b>${CONTRACTOR}</b></div></div><div style="font-weight:800;font-size:15px;color:var(--ink);">${mn}</div></div>
+  <div class="stat-row"><div class="stat mint"><div class="num">${egp(req)} ج.م</div><div class="lbl">اليوميات المطلوبة للشهر</div></div>
+  <div class="stat coral"><div class="num">${egp(tx)} ج.م</div><div class="lbl">إجمالي الخصم (بعد احتساب الزيادة)</div></div>
+  <div class="stat green"><div class="num">${n1(surplus)}</div><div class="lbl">إجمالي أيام العمل الزيادة المحتسبة للمقاول</div></div></div>
+  <div class="noprint" style="background:var(--amber-light);border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;line-height:1.8;">للمراجعة الداخلية فقط (مش بيظهر في الطباعة): الخصم بحساب النظام العادي = <b>${egp(sys)} ج.م</b>، وبحساب المقاول بالزيادة = <b>${egp(tx)} ج.م</b>، والفرق = <b>${egp(sys-tx)} ج.م</b>.</div>`;
+  data.phases.forEach(P=>{
+    h+=`<div class="ph">${esc(P.label)}</div><div class="scroll"><table><thead><tr><th>الوردية</th><th>الفئة</th><th>المطلوب/يوم</th><th>أيام</th><th>إجمالي المطلوب</th><th>إجمالي الحاضر (بالزيادة)</th><th>الفرق</th><th>راحات مسموحة</th><th>العجز الصافي</th><th>اليومية (ج.م)</th><th>الخصم (ج.م)</th></tr></thead><tbody>`;
+    Object.values(P.rows).filter(r=>r.req>0||r.act>0).forEach(r=>{
+      const cls=r.diff>0?'pos':r.diff<0?'neg':'';
+      h+=`<tr><td>${SHL[r.sh]}</td><td>${RL[r.r]}</td><td>${r.days?n1(r.req/r.days):0}</td><td>${r.days}</td><td>${n1(r.req)}</td><td>${n1(r.act)}</td><td class="${cls}">${r.diff>0?'+':''}${n1(r.diff)}</td><td>${n1(r.allow)}</td><td class="${r.txNet>0?'neg':''}">${n1(r.txNet)}</td><td>${egp(r.rate)}</td><td class="${r.txAmt>0?'neg':''}">${egp(r.txAmt)}</td></tr>`;
+    });
+    h+=`<tr class="tot"><td colspan="8">إجمالي ${esc(P.label)}</td><td>${n1(P.txHeads)}</td><td></td><td>${egp(P.tx)}</td></tr></tbody></table></div>`;
+    if(P.days.length){
+      h+=`<div class="ph" style="font-size:13px;">تفاصيل الأيام اللي الأعداد فيها اختلفت عن المطلوب — ${esc(P.label)} <span style="color:var(--text-dim);font-weight:500;">(حاضر / مطلوب، الأخضر زيادة والأحمر نقص)</span></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>الوردية</th>${ROLES.map(r=>`<th>${r[1]}</th>`).join('')}<th>ملاحظة</th></tr></thead><tbody>`;
+      P.days.forEach(d=>{
+        h+=`<tr><td>${esc(d.date)}</td><td>${SHL[d.sh]}</td>${d.roles.map(x=>{ const df=x.a-x.q; if(x.q===0&&x.a===0) return '<td>-</td>'; return `<td class="${df>0?'pos':df<0?'neg':''}">${x.a} / ${x.q}${df?` (${df>0?'+':''}${df})`:''}</td>`; }).join('')}<td>${d.missing?'<span class="neg">الحضور ماتسجلش — محسوب غياب</span>':''}</td></tr>`;
+      });
+      h+='</tbody></table></div>';
+    }
+  });
+  h+=`<p class="note" style="margin-top:12px;">طريقة الحساب: العجز الصافي لكل فئة = إجمالي المطلوب في الشهر − إجمالي الحاضر الفعلي (شامل الزيادة) − الراحات الأسبوعية المسموحة لمدير الموقع والمشرفين (${REST_DAYS} أيام). الخصم = العجز الصافي × اليومية.</p>
+  <div class="sig"><div>OPM Soft Service Manager:<br><br>....................................</div><div>${CONTRACTOR} Rep:<br><br>....................................</div></div></div>`;
+  document.getElementById('out').innerHTML=h;
+}
+
+async function boot(){
+  const out=document.getElementById('out'); const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+  const mi=document.getElementById('month'); const t=todayCairo(); let [y,m]=t.split('-').map(Number); if(+t.slice(8)<=7){ m--; if(m<1){ m=12; y--; } }
+  mi.value=y+'-'+String(m).padStart(2,'0');
+  const { data:{ session } }=await sb.auth.getSession();
+  if(!session){ out.innerHTML='<div class="card msg">لازم تكون مسجّل دخول في النظام الأول: افتح <a href="index.html">التطبيق</a> وادخل بحساب الأدمن، وبعدها ارجع للصفحة دي.</div>'; return; }
+  const pr=await sb.from('profiles').select('role').eq('id',session.user.id).maybeSingle();
+  if(!pr.data||!['admin','opm'].includes(pr.data.role)){ out.innerHTML='<div class="card msg">الصفحة دي للأدمن / مسئول OPM بس.</div>'; return; }
+  async function load(){
+    const month=mi.value; if(!month) return; out.innerHTML='<div class="msg">جاري تحميل الحضور...</div>';
+    const [yy,mm]=month.split('-').map(Number), last=month+'-'+String(new Date(yy,mm,0).getDate()).padStart(2,'0');
+    const [a,s]=await Promise.all([ sb.from('attendance_records').select('*').gte('date',month+'-01').lte('date',last).limit(1000), sb.from('manpower_settings').select('*') ]);
+    if(a.error){ out.innerHTML='<div class="card msg">تعذّر تحميل الحضور: '+esc(a.error.message)+'</div>'; return; }
+    const st={}; ((s.data)||[]).forEach(r=>{ st[r.key]=r.value; });
+    window.__data=computeAll(month,a.data||[],st,todayCairo()); render(window.__data);
+  }
+  document.getElementById('go').onclick=load;
+  document.getElementById('print').onclick=()=>{ const old=document.title; document.title='تقرير عجز العمالة - '+CONTRACTOR+' - '+mi.value; window.print(); setTimeout(()=>document.title=old,1500); };
+  load();
+}
+if(typeof window!=='undefined' && window.supabase) boot();
+</script>
+</body>
+</html>
