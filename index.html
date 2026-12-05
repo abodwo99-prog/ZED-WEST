@@ -3334,35 +3334,45 @@ async function loadUnitNotes(){ S.unitNotes = (await dbSelect('unit_notes')) ?? 
 /* ============================= PAID SERVICE ORDERS ============================= */
 function orderApproved(o){ return !o.approval_status || o.approval_status==='approved'; }
 
-/* ---- CSAT بعد الأوردر (الأدمن وOPM بس) ---- */
+/* ---- CSAT بعد الأوردر: 6 بنود × 5 نجوم + ملاحظات (الأدمن وOPM بس) ---- */
+const CSAT_Q=[
+  ['q1','الالتزام بموعد الوصول','هل وصل فريق العمل في الموعد المحدد؟'],
+  ['q2','النظافة الشخصية والمظهر العام','مدى نظافة العمال والالتزام بارتداء القفازات والـ Shoe Covers أثناء العمل.'],
+  ['q3','عدد العمالة','مدى الالتزام بعدد العمالة المحدد والمناسب لنوع الوحدة.'],
+  ['q4','تواجد المشرف','هل كان المشرف متواجدًا داخل الوحدة طوال فترة تنفيذ الخدمة؟'],
+  ['q5','الخامات والمعدات والأدوات','مدى نظافة وجودة وكفاءة الخامات والمعدات والأدوات المستخدمة.'],
+  ['q6','جودة الخدمة المقدمة','التقييم العام لمستوى وجودة الخدمة المقدمة للعميل.'] ];
 function csatCan(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'; }
+function csatVal(o){ if(o.csat_avg!=null&&o.csat_avg!=='') return +o.csat_avg; if(o.csat_score!=null&&o.csat_score!=='') return +o.csat_score; return null; }
 function csatBtnHtml(o){
   if(!csatCan()||o.status!=='completed'||!orderApproved(o)) return '';
-  const has=o.csat_score!=null && o.csat_score!=='';
-  return `<div style="margin-top:6px;"><button class="ghost-btn" data-ord-csat="${o.id}" style="padding:3px 9px;font-size:12px;${has?'border-color:var(--amber);color:var(--amber);font-weight:800;':''}">⭐ ${has?('CSAT '+o.csat_score+'/5'):'أضف CSAT'}</button></div>`;
+  const v=csatVal(o);
+  return `<div style="margin-top:6px;"><button class="ghost-btn" data-ord-csat="${o.id}" style="padding:3px 9px;font-size:12px;${v!=null?'border-color:var(--amber);color:var(--amber);font-weight:800;':''}">⭐ ${v!=null?('CSAT '+(Math.round(v*10)/10)+'/5'):'أضف CSAT'}</button></div>`;
 }
+function csatStars(n,sel){ return [1,2,3,4,5].map(k=>`<button type="button" data-csat-set="${n}|${k}" style="width:40px;height:40px;border-radius:11px;border:2px solid ${k<=sel?'var(--amber)':'var(--line)'};background:${k<=sel?'var(--amber-light)':'#fff'};font-size:19px;cursor:pointer;padding:0;">${k<=sel?'⭐':'☆'}</button>`).join(''); }
 function renderCsatModal(){
   const m=S.modal, o=(S.orders||[]).find(x=>x.id===m.id); if(!o) return modalWrap('CSAT','<p>الأوردر مش موجود</p>');
-  const sc=m.score!=null?m.score:(o.csat_score||0), cm=m.comment!=null?m.comment:(o.csat_comment||'');
+  if(!m.q) m.q=CSAT_Q.map(x=>o['csat_'+x[0]]||0);
+  const cm=m.comment!=null?m.comment:(o.csat_comment||''), done=m.q.filter(x=>x>0), avg=done.length===6?(m.q.reduce((a,b)=>a+b,0)/6):null;
   return modalWrap('CSAT — '+(o.unit_code||''), `
-    <div style="font-size:13px;color:var(--text-dim);line-height:1.9;margin-bottom:10px;">${esc(ORDER_TYPE_LABEL[o.order_type]||o.order_type||'')} — ${esc(o.scheduled_date||'')}${o.client_info?' — Salesforce: '+esc(o.client_info):''}</div>
-    <div class="form-row"><label>رضا العميل (1 = غير راضي جدًا — 5 = راضي جدًا)</label>
-      <div style="display:flex;gap:8px;justify-content:center;margin:8px 0;">${[1,2,3,4,5].map(n=>`<button type="button" data-csat-n="${n}" style="width:52px;height:52px;border-radius:14px;border:2px solid ${n<=sc?'var(--amber)':'var(--line)'};background:${n<=sc?'var(--amber-light)':'#fff'};font-size:24px;cursor:pointer;">${n<=sc?'⭐':'☆'}</button>`).join('')}</div>
-      <div style="text-align:center;font-size:12.5px;color:var(--text-dim);">${sc?('التقييم: <b>'+sc+' / 5</b>'):'اختار تقييم'}</div></div>
-    <div class="form-row"><label>ملاحظات العميل (اختياري)</label><textarea id="csat-comment" rows="3">${esc(cm)}</textarea></div>
-    <button class="primary-btn" style="width:100%;justify-content:center;" id="csat-save">حفظ CSAT</button>`);
+    <div style="font-size:13px;color:var(--text-dim);line-height:1.9;margin-bottom:8px;">${esc(ORDER_TYPE_LABEL[o.order_type]||o.order_type||'')} — ${esc(o.scheduled_date||'')}${o.client_info?' — Salesforce: '+esc(o.client_info):''}<br>اسأل العميل عن كل بند واختار عدد النجوم (1 = ضعيف جدًا — 5 = ممتاز)</div>
+    ${CSAT_Q.map((x,i)=>`<div style="padding:9px 0;border-top:1px dashed var(--line);"><div style="font-weight:800;font-size:13.5px;">${i+1}. ${x[1]}</div><div style="font-size:11.5px;color:var(--text-dim);margin:2px 0 6px;line-height:1.7;">${x[2]}</div><div style="display:flex;gap:6px;">${csatStars(i,m.q[i])}</div></div>`).join('')}
+    <div style="text-align:center;margin:10px 0;font-size:14px;">${avg!=null?('متوسط التقييم: <b style="color:var(--amber);">'+(Math.round(avg*100)/100)+' / 5</b>'):'<span style="color:var(--text-dim);">كمّل تقييم كل البنود ('+done.length+'/6)</span>'}</div>
+    <div class="form-row"><label>ملاحظات عامة من العميل (اختياري)</label><textarea id="csat-comment" rows="3" placeholder="اكتب أي ملحوظة من العميل">${esc(cm)}</textarea></div>
+    <button class="primary-btn" style="width:100%;justify-content:center;" id="csat-save">حفظ CSAT</button>`, true);
 }
 function bindCsat(){
   document.querySelectorAll('[data-ord-csat]').forEach(b=>b.onclick=()=>{ S.modal={ type:'csat', id:b.dataset.ordCsat }; render(); });
-  document.querySelectorAll('[data-csat-n]').forEach(b=>b.onclick=()=>{ const c=document.getElementById('csat-comment'); S.modal.comment=c?c.value:S.modal.comment; S.modal.score=+b.dataset.csatN; render(); });
+  document.querySelectorAll('[data-csat-set]').forEach(b=>b.onclick=()=>{ const [n,k]=b.dataset.csatSet.split('|').map(Number); const c=document.getElementById('csat-comment'); S.modal.comment=c?c.value:S.modal.comment; S.modal.q[n]=k; const sc=document.querySelector('.modal'); const top=sc?sc.scrollTop:0; render(); const sc2=document.querySelector('.modal'); if(sc2) sc2.scrollTop=top; });
   const sv=document.getElementById('csat-save'); if(!sv) return;
   sv.onclick=async()=>{
-    const m=S.modal, o=(S.orders||[]).find(x=>x.id===m.id); const score=m.score!=null?m.score:(o&&o.csat_score); const comment=document.getElementById('csat-comment').value.trim();
-    if(!score){ toast('اختار التقييم من 1 لـ5',false); return; }
+    const m=S.modal, o=(S.orders||[]).find(x=>x.id===m.id); const comment=document.getElementById('csat-comment').value.trim();
+    if(!m.q||m.q.some(x=>!x)){ toast('قيّم كل البنود الستة (من 1 لـ5)',false); return; }
     sv.disabled=true;
-    const res=await sb.rpc('order_set_csat',{ p_id:m.id, p_score:+score, p_comment:comment||null });
+    const res=await sb.rpc('order_set_csat',{ p_id:m.id, p_scores:m.q, p_comment:comment||null });
     if(res.error){ toast('تعذّر حفظ CSAT: '+res.error.message,false); sv.disabled=false; return; }
-    if(o){ o.csat_score=+score; o.csat_comment=comment||null; o.csat_at=new Date().toISOString(); o.csat_by=S.session.user.id; }
+    const avg=m.q.reduce((a,b)=>a+b,0)/6;
+    if(o){ CSAT_Q.forEach((x,i)=>{ o['csat_'+x[0]]=m.q[i]; }); o.csat_avg=Math.round(avg*100)/100; o.csat_score=Math.round(avg); o.csat_comment=comment||null; o.csat_at=new Date().toISOString(); o.csat_by=S.session.user.id; }
     S.modal=null; render(); toast('تم حفظ CSAT',true);
   };
 }
@@ -3371,15 +3381,38 @@ function csatRows(){
   return (S.orders||[]).filter(o=>o.status==='completed'&&orderApproved(o)&&o.scheduled_date>=from&&o.scheduled_date<=to).sort((a,b)=>String(a.scheduled_date).localeCompare(String(b.scheduled_date))||String(a.unit_code||'').localeCompare(String(b.unit_code||''),'en',{numeric:true}));
 }
 function csatStats(rows){
-  const sc=rows.filter(o=>o.csat_score!=null&&o.csat_score!=='').map(o=>+o.csat_score), n=sc.length;
-  const avg=n?sc.reduce((a,b)=>a+b,0)/n:0, dist=[1,2,3,4,5].map(k=>sc.filter(x=>x===k).length), sat=sc.filter(x=>x>=4).length;
-  return { n, avg, dist, satPct:n?Math.round(sat*100/n):0, pending:rows.length-n, total:rows.length };
+  const vals=rows.map(csatVal).filter(v=>v!=null), n=vals.length;
+  const avg=n?vals.reduce((a,b)=>a+b,0)/n:0, dist=[1,2,3,4,5].map(k=>vals.filter(x=>Math.round(x)===k).length), sat=vals.filter(x=>x>=4).length;
+  const per=CSAT_Q.map(x=>{ const a=rows.map(o=>o['csat_'+x[0]]).filter(v=>v!=null&&v!==''); return { key:x[0], label:x[1], n:a.length, avg:a.length?a.reduce((p,c)=>p+(+c),0)/a.length:0 }; });
+  return { n, avg, dist, satPct:n?Math.round(sat*100/n):0, pending:rows.length-n, total:rows.length, per };
 }
 function renderCsatReport(){
-  const rows=csatRows(), st=csatStats(rows);
-  return `<div class="stat-row"><div class="stat mint"><div class="num">${st.n?st.avg.toFixed(2):'-'} / 5</div><div class="lbl">متوسط CSAT</div></div><div class="stat blue"><div class="num">${st.satPct}%</div><div class="lbl">راضي (4 و5)</div></div><div class="stat amber"><div class="num">${st.n}/${st.total}</div><div class="lbl">خدمات منتهية اتسجل لها CSAT</div></div></div>
-  <div class="card" style="margin-bottom:14px;"><div style="font-weight:800;margin-bottom:6px;">توزيع التقييمات</div>${[5,4,3,2,1].map(k=>`<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px;"><span style="width:60px;">${'⭐'.repeat(k)}</span><div style="flex:1;background:var(--sand);border-radius:8px;height:12px;"><div style="width:${st.n?Math.round(st.dist[k-1]*100/st.n):0}%;background:${k>=4?'var(--mint)':k===3?'var(--amber)':'var(--coral)'};height:12px;border-radius:8px;"></div></div><b style="width:30px;text-align:left;">${st.dist[k-1]}</b></div>`).join('')}</div>
-  <div class="tbl-wrap"><table><thead><tr><th>رقم الوحدة</th><th>نوع الخدمة</th><th>Salesforce</th><th>التاريخ</th><th>CSAT</th><th>ملاحظات العميل</th></tr></thead><tbody>${rows.length?rows.map(o=>`<tr><td>${esc(o.unit_code||'-')}</td><td>${esc(ORDER_TYPE_LABEL[o.order_type]||o.order_type||'')}</td><td>${esc(o.client_info||'-')}</td><td>${esc(o.scheduled_date||'')}</td><td>${o.csat_score!=null&&o.csat_score!==''?'<b style="color:'+(o.csat_score>=4?'var(--mint)':o.csat_score===3?'var(--amber)':'var(--coral)')+'">'+o.csat_score+' / 5</b>':'<span style="color:var(--text-dim);">لسه</span>'}</td><td style="max-width:260px;text-align:right;">${esc(o.csat_comment||'')}</td></tr>`).join(''):'<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-dim);">مفيش خدمات مدفوعة منتهية في الفترة دي</td></tr>'}</tbody></table></div>`;
+  const rows=csatRows(), st=csatStats(rows), clr=v=>v>=4?'var(--mint)':v>=3?'var(--amber)':'var(--coral)';
+  return `<div class="stat-row"><div class="stat mint"><div class="num">${st.n?st.avg.toFixed(2):'-'} / 5</div><div class="lbl">متوسط CSAT العام</div></div><div class="stat blue"><div class="num">${st.satPct}%</div><div class="lbl">راضي (4 وأكتر)</div></div><div class="stat amber"><div class="num">${st.n}/${st.total}</div><div class="lbl">خدمات منتهية اتسجل لها CSAT</div></div></div>
+  <div class="card" style="margin-bottom:14px;"><div style="font-weight:800;margin-bottom:8px;">متوسط كل بند</div>${st.per.map(x=>`<div style="display:flex;align-items:center;gap:8px;margin:5px 0;font-size:12.5px;"><span style="flex:0 0 190px;">${x.label}</span><div style="flex:1;background:var(--sand);border-radius:8px;height:12px;"><div style="width:${Math.round(x.avg*20)}%;background:${clr(x.avg)};height:12px;border-radius:8px;"></div></div><b style="width:62px;text-align:left;">${x.n?x.avg.toFixed(2):'-'} / 5</b></div>`).join('')}</div>
+  <div class="tbl-wrap"><table><thead><tr><th>رقم الوحدة</th><th>نوع الخدمة</th><th>Salesforce</th><th>التاريخ</th>${CSAT_Q.map((x,i)=>`<th title="${x[1]}">${i+1}</th>`).join('')}<th>المتوسط</th><th>ملاحظات العميل</th></tr></thead><tbody>${rows.length?rows.map(o=>{ const v=csatVal(o); return `<tr><td>${esc(o.unit_code||'-')}</td><td>${esc(ORDER_TYPE_LABEL[o.order_type]||o.order_type||'')}</td><td>${esc(o.client_info||'-')}</td><td>${esc(o.scheduled_date||'')}</td>${CSAT_Q.map(x=>`<td>${o['csat_'+x[0]]!=null&&o['csat_'+x[0]]!==''?o['csat_'+x[0]]:'-'}</td>`).join('')}<td>${v!=null?'<b style="color:'+clr(v)+'">'+(Math.round(v*100)/100)+'</b>':'<span style="color:var(--text-dim);">لسه</span>'}</td><td style="max-width:240px;text-align:right;">${esc(o.csat_comment||'')}</td></tr>`; }).join(''):`<tr><td colspan="${6+CSAT_Q.length}" style="text-align:center;padding:20px;color:var(--text-dim);">مفيش خدمات مدفوعة منتهية في الفترة دي</td></tr>`}</tbody></table></div>
+  <div style="font-size:11.5px;color:var(--text-dim);margin-top:6px;">البنود: ${CSAT_Q.map((x,i)=>(i+1)+' '+x[1]).join(' — ')}</div>`;
+}
+/* ---- بيانات العميل في الأوردر (الأدمن وOPM بس) + اتصال Teams — الرقم ما بيظهرش كامل لأي حد ---- */
+function renderClientBlock(o){
+  if(!csatCan()||!o.unit_code) return '';
+  S.uClients=S.uClients||{}; const key=unitKey(o.unit_code), c=S.uClients[key];
+  if(c===undefined){ if(!S._ucReq) S._ucReq={}; if(!S._ucReq[key]){ S._ucReq[key]=1; setTimeout(()=>loadUnitClient(o.unit_code),30); } return `<div class="sp-kv"><span>العميل</span><span style="color:var(--text-dim);">جاري التحميل...</span></div>`; }
+  if(!c||!c.found) return `<div class="sp-kv"><span>العميل</span><span style="color:var(--text-dim);">مفيش بيانات للوحدة دي</span></div>`;
+  return `<div class="sp-kv"><span>العميل</span><b>${esc(c.name||'-')}</b></div><div class="sp-kv"><span>الموبايل</span><span dir="ltr" style="letter-spacing:1px;font-weight:700;">${esc(c.phone_masked||'-')}</span></div>${c.has_phone?`<div style="margin:8px 0;"><button class="primary-btn" data-client-call="${esc(o.unit_code)}|${esc(o.id)}" style="width:100%;justify-content:center;">📞 اتصل بالعميل عبر Teams</button><div style="font-size:11px;color:var(--text-dim);margin-top:4px;">الرقم مخفي — الاتصال بيتم من حساب Teams بتاعك بس.</div></div>`:''}`;
+}
+async function loadUnitClient(unit){
+  const key=unitKey(unit);
+  try{ const r=await sb.rpc('unit_client_info',{ p_unit:unit }); S.uClients=S.uClients||{}; S.uClients[key]=(r.error||!r.data)?{ found:false }:r.data; }
+  catch(e){ S.uClients=S.uClients||{}; S.uClients[key]={ found:false }; }
+  if(!S.modal && !hasUnsavedInput()) render();
+}
+async function clientCall(unit,orderId){
+  if(!csatCan()) return;
+  const r=await sb.rpc('unit_client_call_link',{ p_unit:unit, p_order:orderId||null });
+  if(r.error||!r.data||!r.data.link){ toast('تعذّر تجهيز الاتصال: '+((r.error&&r.error.message)||'مفيش رقم'),false); return; }
+  const w=window.open(r.data.link,'_blank'); if(!w) location.href=r.data.link;
+  toast('بفتح Teams للاتصال...',true);
 }
 function renderOrders(){
   const role=S.profile.role;
@@ -3464,17 +3497,19 @@ ${canManage?`<button class="ghost-btn" id="ord-xl">📥 Excel — المنتهي
   ${(()=>{ const d=S.drawer; if(!d||d.kind!=='order') return ''; const o=S.orders.find(x=>x.id===d.id); if(!o) return '';
     const kv=(k,v)=>`<div class="sp-kv"><span>${k}</span><span style="text-align:left;">${v}</span></div>`;
     return drawerHtml('أوردر '+esc(o.unit_code||''),
-      kv('رقم الوحدة',esc(o.unit_code||'-'))+kv('النوع',ORDER_TYPE_LABEL[o.order_type]||o.order_type)+kv('رقم Sales Force',esc(o.client_info||'-'))
+      kv('رقم الوحدة',esc(o.unit_code||'-'))+kv('النوع',ORDER_TYPE_LABEL[o.order_type]||o.order_type)+kv('رقم Sales Force',esc(o.client_info||'-'))+renderClientBlock(o)
       +(hideMoney?'':kv('السعر',o.price!=null?(+o.price).toLocaleString('en-US')+' ج.م':'-')+kv('الدفع',PAYMENT_STATUS_LABEL[o.payment_status]||'غير مدفوع')+(o.has_pay_photo?`<div style="margin:8px 0;"><button class="ghost-btn" data-view-photo="ord|${o.id}">🧾 إثبات الدفع</button></div>`:''))
       +kv('التاريخ',o.scheduled_date)+kv('الميعاد',fmt12(o.scheduled_time,'-'))+kv('الحالة',statusBadge(o.status))
       +(o.extra_reason?kv('سبب الإضافة',esc(o.extra_reason)):'')+(o.postpone_reason?kv('سبب التأجيل',esc(o.postpone_reason)):'')+(o.cancel_reason?kv('سبب الإلغاء',esc(o.cancel_reason)):'')
       +kv('ملاحظات',esc(o.opm_notes||'-'))
+      +((csatCan()&&csatVal(o)!=null)?kv('CSAT',`<b>${Math.round(csatVal(o)*100)/100} / 5</b>`)+CSAT_Q.filter(x=>o['csat_'+x[0]]!=null).map(x=>kv(x[1],o['csat_'+x[0]]+' / 5')).join('')+(o.csat_comment?kv('ملاحظات العميل',esc(o.csat_comment)):''):'')
       +(fvAdm()?`<div style="margin-top:14px;">${audHistBtn('paid_service_orders',o.id,o.unit_code||'')} <span style="font-size:12px;color:var(--text-dim);">سجل التغييرات (مين عدّل وإمتى)</span></div>`:'')
       +((canManage||role==='fm_dispatcher')?`<div style="display:flex;gap:8px;margin-top:14px;"><button class="primary-btn" data-ord-edit="${o.id}">تعديل</button>${canManage?`<button class="ghost-btn danger" data-ord-del="${o.id}">${ICON.trash(12)} حذف</button>`:''}</div>`:'')); })()}`;
 }
 function bindOrders(){
   bindDrawer();
   bindCsat();
+  document.querySelectorAll('[data-client-call]').forEach(b=>b.onclick=()=>{ const [u,id]=b.dataset.clientCall.split('|'); clientCall(u,id); });
   document.querySelectorAll('[data-ord-open]').forEach(b=>b.onclick=()=>{ S.drawer={kind:'order', id:b.dataset.ordOpen}; render(); });
   const _om=document.getElementById('ord-more'); if(_om) _om.onclick=()=>{ S.ordLimit=(S.ordLimit||30)+30; render(); };
   const _od=document.getElementById('ord-date'); if(_od) _od.onchange=e=>{ S.ordersDate=e.target.value; S.ordLimit=30; render(); };
@@ -6493,8 +6528,8 @@ async function exportReportExcel(){
   if(want('attendance')) addSheet(data.attendance, 'الحضور', [['date','التاريخ'],['shift','الوردية',shiftFmt],['site_manager_count','مدير موقع'],['site_admin_count','إداري موقع'],['senior_supervisor_count','مشرف أول'],['supervisor_count','مشرف'],['worker_count','عامل'],['status','الحالة',statusFmt]]);
   if(type==='csat'){
     const rows=csatRows(), st=csatStats(rows);
-    const data=rows.map(o=>({ 'رقم الوحدة':o.unit_code||'', 'نوع الخدمة':ORDER_TYPE_LABEL[o.order_type]||o.order_type||'', 'رقم Salesforce':o.client_info||'', 'التاريخ':o.scheduled_date||'', 'السعر (ج.م)':(o.price==null||o.price==='')?'':+o.price, 'CSAT (من 5)':(o.csat_score==null||o.csat_score==='')?'لسه':+o.csat_score, 'ملاحظات العميل':o.csat_comment||'' }));
-    if(data.length){ data.push({}); data.push({ 'رقم الوحدة':'متوسط CSAT', 'نوع الخدمة':st.n?+st.avg.toFixed(2):'-', 'رقم Salesforce':'راضي (4 و5)', 'التاريخ':st.satPct+'%', 'السعر (ج.م)':'اتسجل لها', 'CSAT (من 5)':st.n+' من '+st.total }); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'CSAT'); }
+    const data=rows.map(o=>{ const r={ 'رقم الوحدة':o.unit_code||'', 'نوع الخدمة':ORDER_TYPE_LABEL[o.order_type]||o.order_type||'', 'رقم Salesforce':o.client_info||'', 'التاريخ':o.scheduled_date||'', 'السعر (ج.م)':(o.price==null||o.price==='')?'':+o.price }; CSAT_Q.forEach((x,i)=>{ const v=o['csat_'+x[0]]; r[(i+1)+'. '+x[1]]=(v==null||v==='')?'':+v; }); const v=csatVal(o); r['المتوسط']=v==null?'لسه':Math.round(v*100)/100; r['ملاحظات العميل']=o.csat_comment||''; return r; });
+    if(data.length){ const tot={ 'رقم الوحدة':'المتوسط العام', 'نوع الخدمة':st.n?+st.avg.toFixed(2):'-', 'رقم Salesforce':'راضي (4+): '+st.satPct+'%', 'التاريخ':st.n+' من '+st.total }; st.per.forEach((x,i)=>{ tot[(i+1)+'. '+x.label]=x.n?+x.avg.toFixed(2):''; }); data.push({}); data.push(tot); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'CSAT'); }
   }
   if(type==='manpower'){
     if(!S.mpLoaded){ await Promise.all([loadMpSettings(), loadAttendance()]); }
