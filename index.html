@@ -1336,7 +1336,7 @@ async function loadZoneData(){
 async function loadWorkerCounts(){ const r=await dbSelectQuiet('hk_worker_counts',{date:S.today}); if(r) S.workerCounts=r; }
 async function loadLabor(){ const r=await dbSelectQuiet('hk_labor_distribution',{date:S.today}); if(r) S.laborDist=r; }
 
-const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', adminpanel:'users', inbox:'mail' };
+const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', adminpanel:'users' };
 
 /* ===== Admin Panel (admin / OPM): sub-screens grouped under one tab ===== */
 const AP_SUBS=[['zones','الزونات'],['tasks','المهمات المجدولة'],['users','المستخدمون'],['reports','التقارير'],['logs','سجل النشاط'],['myname','بياناتي']];
@@ -1355,7 +1355,7 @@ function apSubnav(){
 
 /* ============================= ROLE → TABS ============================= */
 function tabsForRole(role){
-  const adminTabs = [['home','الرئيسية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['facade','نظافة الواجهات'],['waste','رفع المخلفات'],['sideservices','الخدمات الجانبية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['attendance','الحضور'],['violations','مخالفات العملاء'],['complaints','الشكاوى'],['suppliers','ملف الموردين'],['inbox','الإيميلات المهمة'],['adminpanel','Admin Panel']];
+  const adminTabs = [['home','الرئيسية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['facade','نظافة الواجهات'],['waste','رفع المخلفات'],['sideservices','الخدمات الجانبية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['attendance','الحضور'],['violations','مخالفات العملاء'],['complaints','الشكاوى'],['suppliers','ملف الموردين'],['adminpanel','Admin Panel']];
   if(role==='admin') return adminTabs;
   if(role==='opm') return adminTabs; // نفس صلاحيات الإدارة بالظبط
   if(role==='fm_dispatcher') return [['orders','أوردرات الخدمة المدفوعة'],['deliveries','وحدات التسليم اليوم'],['pest','مكافحة الحشرات'],['complaints','الشكاوى']];
@@ -1560,46 +1560,57 @@ function fvOpenScanner(opt){
         { enableHighAccuracy:true, maximumAge:3000, timeout:20000 });
     }
     (async()=>{
-      try{ stream=await navigator.mediaDevices.getUserMedia({ video:{ facingMode:opt.selfie?'user':'environment', width:{ideal:1280}, height:{ideal:720} }, audio:false }); video.srcObject=stream; await video.play(); }
+      try{ stream=await navigator.mediaDevices.getUserMedia({ video:{ facingMode:opt.selfie?'user':'environment', width:{ideal:800}, height:{ideal:600}, frameRate:{ideal:24, max:30} }, audio:false }); video.srcObject=stream; await video.play(); }
       catch(e){ msg.textContent='تعذّر تشغيل الكاميرا — صرّح للكاميرا من إعدادات المتصفح'; return; }
       msg.textContent='جاري تحميل نموذج التعرف على الوجوه (أول مرة بياخد وقت)...';
       try{ fa=await fvEngine(); }catch(e){ msg.textContent=(typeof ZW!=='undefined'&&ZW.isOffline())? 'نموذج التعرف على الوجوه لسه ماتحمّلش على الجهاز — افتح التطبيق مرة وانت على إنترنت (ومستنى دقيقة) وبعدها هيشتغل أوفلاين' : 'فشل تحميل نموذج التعرف على الوجوه — تأكد من الإنترنت وجرّب تاني'; return; }
       msg.textContent=opt.selfie?'حط وجهك جوا الإطار':'حط وجه كل عامل جوا الإطار واحد واحد';
-      const detect=()=>{ let q=fa.detectAllFaces(video,new fa.TinyFaceDetectorOptions({ inputSize:opt.selfie?320:512, scoreThreshold:.5 })).withFaceLandmarks(); if(!opt.selfie && fa.nets.ageGenderNet && fa.nets.ageGenderNet.isLoaded) q=q.withAgeAndGender(); return q.withFaceDescriptors(); };
-      const isGood=d=>opt.selfie? (d.detection.score>=.7 && inFrame(d.detection.box,.42)) : (d.detection.score>=.6 && inFrame(d.detection.box,.30));
+      // الكشف السريع (للإطار الأخضر والإرشادات) خفيف جدًا؛ التحليل الكامل (ملامح + بصمة الوجه + النوع) بيتعمل مرة واحدة وقت الضغط على التصوير بس
+      const quick=()=>fa.detectAllFaces(video,new fa.TinyFaceDetectorOptions({ inputSize:256, scoreThreshold:.45 }));
+      const full=()=>{ let q=fa.detectAllFaces(video,new fa.TinyFaceDetectorOptions({ inputSize:opt.selfie?320:416, scoreThreshold:.5 })).withFaceLandmarks(); if(!opt.selfie && fa.nets.ageGenderNet && fa.nets.ageGenderNet.isLoaded) q=q.withAgeAndGender(); return q.withFaceDescriptors(); };
+      // مركز الوجه جوا الإطار (بتسامح) + حجم معقول — مش لازم الوجه كله يبقى جوا الخطوط بالمللي
+      const geom=b=>{ const W=wrap.clientWidth, H=wrap.clientHeight, vw=video.videoWidth, vh=video.videoHeight; if(!vw||!vh||!W||!H) return null;
+        const sc=Math.max(W/vw,H/vh), ox=(vw*sc-W)/2, oy=(vh*sc-H)/2, x=b.x*sc-ox, y=b.y*sc-oy, w=b.width*sc, h=b.height*sc, f=frameRect(), cx=x+w/2, cy=y+h/2, tol=f.s*.12;
+        return { ratio:w/f.s, inside: cx>=f.x-tol&&cx<=f.x+f.s+tol&&cy>=f.y-tol&&cy<=f.y+f.s+tol }; };
+      const judge=b=>{ const g=geom(b); if(!g) return 'none'; if(!g.inside) return 'out'; if(g.ratio<(opt.selfie?.34:.22)) return 'small'; if(g.ratio>1.15) return 'big'; return 'ok'; };
+      const isGood=d=>d.detection.score>=.5 && judge(d.detection.box)==='ok';
+      const hint={ small:'🔍 قرّب الكاميرا شوية من الوجه', big:'↔️ ابعد الكاميرا شوية', out:'🎯 وجّه الكاميرا ناحية الوجه (في نص الإطار)', none:'' };
       // التصوير يدوي: اللي بيصوّر هو اللي يدوس الزرار لما الإطار يبقى أخضر
       const loop=async()=>{
         if(!alive) return;
-        if(busy){ setTimeout(loop,120); return; }
-        inLoop=true;
+        if(busy){ setTimeout(loop,150); return; }
+        inLoop=true; const t0=performance.now();
         try{
           if(video.readyState>=2){
             const lum=fvLight(video);
-            if(lum<50){ frameEl.classList.remove('ok'); setReady(false); msg.textContent='💡 الإضاءة ضعيفة جدًا — روح مكان أنور أو شغّل إضاءة قبل التصوير'; }
+            if(lum<45){ frameEl.classList.remove('ok'); setReady(false); msg.textContent='💡 الإضاءة ضعيفة جدًا — روح مكان أنور أو شغّل إضاءة قبل التصوير'; }
             else{
-              const good=(await detect()).filter(isGood);
+              const dets=(await quick()).filter(d=>d.score>=.45);
+              const good=dets.filter(d=>judge(d.box)==='ok');
               if(opt.selfie){
                 const one=good.length===1;
                 frameEl.classList.toggle('ok',one||faces.length>0); setReady(one&&!faces.length);
                 if(faces.length) msg.textContent='✓ تم التقاط السيلفي — اضغط تأكيد (أو احذفه وأعد)';
                 else if(one) msg.textContent='✅ وشك جوا الإطار — دوس 📸 تصوير';
-                else msg.textContent=good.length>1?'لازم وجه واحد بس جوا الإطار':'حط وجهك جوا الإطار وقرّب شوية';
+                else if(good.length>1) msg.textContent='لازم وجه واحد بس جوا الإطار';
+                else { const big=dets.slice().sort((a,b)=>b.box.width-a.box.width)[0]; msg.textContent=big?(hint[judge(big.box)]||'حط وجهك جوا الإطار'):'حط وجهك جوا الإطار وقرّب شوية'; }
               } else {
                 frameEl.classList.toggle('ok',good.length>0); setReady(good.length>0);
-                if(good.length) msg.textContent=`✅ الوجه جوا الإطار — دوس 📸 تصوير (اتسجّل ${faces.length}${(opt&&opt.seed&&opt.seed.length)?' · مسجّل قبل كده '+opt.seed.length:''})`;
-                else msg.textContent=lum<85?'💡 الإضاءة مش كفاية — زوّدها لتصوير أدق':'حط وجه العامل جوا الإطار (واحد واحد) وقرّب شوية';
+                if(good.length) msg.textContent=`✅ ${good.length>1?good.length+' وجوه':'الوجه'} جوا الإطار — دوس 📸 تصوير (اتسجّل ${faces.length}${(opt&&opt.seed&&opt.seed.length)?' · مسجّل قبل كده '+opt.seed.length:''})`;
+                else { const big=dets.slice().sort((a,b)=>b.box.width-a.box.width)[0]; msg.textContent=big?(hint[judge(big.box)]||'حط وجه العامل جوا الإطار'):(lum<80?'💡 الإضاءة مش كفاية — زوّدها لتصوير أدق':'حط وجه العامل جوا الإطار (واحد واحد)'); }
               }
             }
           }
         }catch(e){ console.warn('fv loop',e); }
         inLoop=false;
-        if(alive) setTimeout(loop,250);
+        const dt=performance.now()-t0;
+        if(alive) setTimeout(loop, Math.min(900, Math.max(180, dt*1.2)));   // الموبايل البطيء بياخد راحته بدل ما يتخنق
       };
       shot.onclick=async()=>{
-        if(!ready||busy||!fa) return; busy=true; setReady(false);
+        if(!ready||busy||!fa) return; busy=true; setReady(false); msg.textContent='⏳ بحلل الوجه...';
         while(inLoop) await new Promise(r=>setTimeout(r,30));
         try{
-          const good=(await detect()).filter(isGood); let added=0, dup=0;
+          const good=(await full()).filter(isGood); let added=0, dup=0;
           if(opt.selfie){
             if(good.length===1 && !faces.length){ const d=good[0]; faces.push({ e:Array.from(d.descriptor).map(x=>Math.round(x*1000)/1000), t:fvCrop(video,d.detection.box) }); added++; }
           } else {
@@ -1610,7 +1621,7 @@ function fvOpenScanner(opt){
             }
           }
           if(added){ refresh(); fvBeep(); try{ navigator.vibrate&&navigator.vibrate(60); }catch(e){} frameEl.style.transition='none'; frameEl.style.background='rgba(61,220,132,.35)'; setTimeout(()=>{ frameEl.style.background=''; },180); }
-          else msg.textContent=dup?'⚠️ الوجه ده اتصوّر قبل كده':'الوجه مش واضح — اتأكد إنه جوا الإطار وجرّب تاني';
+          else msg.textContent=dup?'⚠️ الوجه ده اتصوّر قبل كده':'الوجه مش واضح — قرّب شوية وثبّت الموبايل وجرّب تاني';
         }catch(e){ msg.textContent='حصل خطأ في التصوير — جرّب تاني'; }
         busy=false;
       };
@@ -1697,10 +1708,10 @@ async function fvEnrolScan(kind,append){
     try{ const q=await sb.from('verify_faces').select('emb').eq('date',S.today).eq('kind',kind); seed=((q&&q.data)||[]).map(x=>({ e:x.emb })).filter(x=>Array.isArray(x.e)); }catch(e){}
     if(!seed.length && v.faces.some(f=>f.kind===kind)) toast('تعذّر تحميل الوجوه المسجّلة للمقارنة — اتأكد إن العامل ماتصوّرش قبل كده',false);
   }
-  const r=await fvOpenScanner({ title:append?'إضافة عمالة ناسيهم — مسح الوجوه':(kind==='worker'?'تحقق العمالة — مسح الوجوه':'تحقق المشرفين — مسح الوجوه'), selfie:false, zoneCheck:false, seed, finishLabel:append?'تم — إضافة للعمالة المسجّلة (من غير ما تبدأ من الأول)':'تم الانتهاء من مسح الوجوه الأولي — رفع للإدارة' });
+  const r=await fvOpenScanner({ title:append?(kind==='supervisor'?'إضافة مشرف ناسيينه — مسح الوجوه':'إضافة عمالة ناسيهم — مسح الوجوه'):(kind==='worker'?'تحقق العمالة — مسح الوجوه':'تحقق المشرفين — مسح الوجوه'), selfie:false, zoneCheck:false, seed, finishLabel:append?(kind==='supervisor'?'تم — إضافة للمشرفين المسجّلين (من غير ما تبدأ من الأول)':'تم — إضافة للعمالة المسجّلة (من غير ما تبدأ من الأول)'):'تم الانتهاء من مسح الوجوه الأولي — رفع للإدارة' });
   if(!r) return;
   if(!r.faces.length){ toast('مفيش وجوه اتسجلت',false); return; }
-  if(await fvSaveEnrol(kind,r.faces,append)){ render(); toast(ZW.isOffline()? ('اتحفظ '+r.faces.length+' وجه على الموبايل — هيترفعوا للإدارة أول ما النت يرجع'):(append?('اتضاف '+r.faces.length+' عامل جديد للعمالة المسجّلة'):('تم رفع '+r.faces.length+' وجه للإدارة')),true); }
+  if(await fvSaveEnrol(kind,r.faces,append)){ render(); toast(ZW.isOffline()? ('اتحفظ '+r.faces.length+' وجه على الموبايل — هيترفعوا للإدارة أول ما النت يرجع'):(append?('اتضاف '+r.faces.length+(kind==='supervisor'?' مشرف جديد للمشرفين المسجّلين':' عامل جديد للعمالة المسجّلة')):('تم رفع '+r.faces.length+' وجه للإدارة')),true); }
 }
 
 /* ---- admin: start the call ---- */
@@ -1876,7 +1887,7 @@ function renderVerify(){
     h+=`${fvWorkersAdminHtml(wF,enrolOpen)}
       <div class="section-title"><h2>تحقق المشرفين</h2></div><div class="card" style="margin-bottom:14px;">
       ${sF.length? `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;">${sF.map(f=>`<div style="text-align:center;"><img data-fvz="1" src="${f.thumb}" style="width:64px;height:64px;border-radius:12px;object-fit:cover;border:2px solid #549C42;cursor:zoom-in;"><select data-fv-label="${f.id}" style="display:block;font-size:11px;max-width:96px;margin-top:4px;"><option value="">اسم المشرف</option>${sups.map(u=>`<option value="${u.id}" ${f.label_user_id===u.id?'selected':''}>${esc(cardHolderOf(u.id)||u.full_name)}</option>`).join('')}</select></div>`).join('')}</div>`:'<div style="font-size:13px;color:var(--text-dim);margin-bottom:8px;">لم يتم مسح المشرفين</div>'}
-      <button class="primary-btn" id="fv-enrol-sup" ${locked?'disabled':''}>${ICON.faceScan(16)} ${sF.length?'إعادة مسح وجوه المشرفين':'ابدأ مسح وجوه المشرفين'}</button></div>`;
+      ${sF.length?`<button class="primary-btn" id="fv-enrol-sup-add" ${locked?'disabled':''}>➕ إضافة مشرف ناسيينه</button>`:''}<button class="${sF.length?'ghost-btn':'primary-btn'}" id="fv-enrol-sup" ${locked?'disabled':''}>${ICON.faceScan(16)} ${sF.length?'إعادة مسح وجوه المشرفين من الأول':'ابدأ مسح وجوه المشرفين'}</button></div>`;
   }
   h+=fvReportHtml(ses,v.checks||[]);
   if(fvAdm()) h+=fvRepCardHtml();
@@ -1899,6 +1910,7 @@ function bindVerify(){
   if(b('fv-enrol-worker')) b('fv-enrol-worker').onclick=()=>fvEnrolScan('worker');
   if(b('fv-enrol-worker-add')) b('fv-enrol-worker-add').onclick=()=>fvEnrolScan('worker',true);
   if(b('fv-enrol-sup')) b('fv-enrol-sup').onclick=()=>fvEnrolScan('supervisor');
+  if(b('fv-enrol-sup-add')) b('fv-enrol-sup-add').onclick=()=>fvEnrolScan('supervisor',true);
   if(b('fv-sup-start')) b('fv-sup-start').onclick=fvSupStart;
   document.querySelectorAll('[data-fv-label]').forEach(sel=>sel.onchange=async()=>{ const {error}=await sb.from('verify_faces').update({ label_user_id:sel.value||null }).eq('id',sel.dataset.fvLabel); if(error) toast('تعذّر الحفظ: '+error.message,false); else { const f=S.verify.faces.find(x=>x.id===sel.dataset.fvLabel); if(f) f.label_user_id=sel.value||null; } });
   verifyTick(true);
@@ -2406,8 +2418,7 @@ function renderTabBodyInner(){
     case 'reports': return renderReports();
     case 'today': return renderSupervisorToday();
     case 'myname': return renderMyName();
-    case 'inbox': return isApStaff(S.profile.role)? renderInbox() : '';
-    default: return '';
+      default: return '';
   }
 }
 function bindTabEvents(){
@@ -2435,8 +2446,7 @@ function bindTabEvents(){
     case 'reports': bindReports(); break;
     case 'today': bindSupervisorToday(); break;
     case 'myname': bindMyName(); break;
-    case 'inbox': if(isApStaff(S.profile.role)) bindInbox(); break;
-  }
+    }
   bindFmUnitBar();
   bindModalEvents();
 }
@@ -3323,6 +3333,54 @@ async function loadUnitNotes(){ S.unitNotes = (await dbSelect('unit_notes')) ?? 
 
 /* ============================= PAID SERVICE ORDERS ============================= */
 function orderApproved(o){ return !o.approval_status || o.approval_status==='approved'; }
+
+/* ---- CSAT بعد الأوردر (الأدمن وOPM بس) ---- */
+function csatCan(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'; }
+function csatBtnHtml(o){
+  if(!csatCan()||o.status!=='completed'||!orderApproved(o)) return '';
+  const has=o.csat_score!=null && o.csat_score!=='';
+  return `<div style="margin-top:6px;"><button class="ghost-btn" data-ord-csat="${o.id}" style="padding:3px 9px;font-size:12px;${has?'border-color:var(--amber);color:var(--amber);font-weight:800;':''}">⭐ ${has?('CSAT '+o.csat_score+'/5'):'أضف CSAT'}</button></div>`;
+}
+function renderCsatModal(){
+  const m=S.modal, o=(S.orders||[]).find(x=>x.id===m.id); if(!o) return modalWrap('CSAT','<p>الأوردر مش موجود</p>');
+  const sc=m.score!=null?m.score:(o.csat_score||0), cm=m.comment!=null?m.comment:(o.csat_comment||'');
+  return modalWrap('CSAT — '+(o.unit_code||''), `
+    <div style="font-size:13px;color:var(--text-dim);line-height:1.9;margin-bottom:10px;">${esc(ORDER_TYPE_LABEL[o.order_type]||o.order_type||'')} — ${esc(o.scheduled_date||'')}${o.client_info?' — Salesforce: '+esc(o.client_info):''}</div>
+    <div class="form-row"><label>رضا العميل (1 = غير راضي جدًا — 5 = راضي جدًا)</label>
+      <div style="display:flex;gap:8px;justify-content:center;margin:8px 0;">${[1,2,3,4,5].map(n=>`<button type="button" data-csat-n="${n}" style="width:52px;height:52px;border-radius:14px;border:2px solid ${n<=sc?'var(--amber)':'var(--line)'};background:${n<=sc?'var(--amber-light)':'#fff'};font-size:24px;cursor:pointer;">${n<=sc?'⭐':'☆'}</button>`).join('')}</div>
+      <div style="text-align:center;font-size:12.5px;color:var(--text-dim);">${sc?('التقييم: <b>'+sc+' / 5</b>'):'اختار تقييم'}</div></div>
+    <div class="form-row"><label>ملاحظات العميل (اختياري)</label><textarea id="csat-comment" rows="3">${esc(cm)}</textarea></div>
+    <button class="primary-btn" style="width:100%;justify-content:center;" id="csat-save">حفظ CSAT</button>`);
+}
+function bindCsat(){
+  document.querySelectorAll('[data-ord-csat]').forEach(b=>b.onclick=()=>{ S.modal={ type:'csat', id:b.dataset.ordCsat }; render(); });
+  document.querySelectorAll('[data-csat-n]').forEach(b=>b.onclick=()=>{ const c=document.getElementById('csat-comment'); S.modal.comment=c?c.value:S.modal.comment; S.modal.score=+b.dataset.csatN; render(); });
+  const sv=document.getElementById('csat-save'); if(!sv) return;
+  sv.onclick=async()=>{
+    const m=S.modal, o=(S.orders||[]).find(x=>x.id===m.id); const score=m.score!=null?m.score:(o&&o.csat_score); const comment=document.getElementById('csat-comment').value.trim();
+    if(!score){ toast('اختار التقييم من 1 لـ5',false); return; }
+    sv.disabled=true;
+    const res=await sb.rpc('order_set_csat',{ p_id:m.id, p_score:+score, p_comment:comment||null });
+    if(res.error){ toast('تعذّر حفظ CSAT: '+res.error.message,false); sv.disabled=false; return; }
+    if(o){ o.csat_score=+score; o.csat_comment=comment||null; o.csat_at=new Date().toISOString(); o.csat_by=S.session.user.id; }
+    S.modal=null; render(); toast('تم حفظ CSAT',true);
+  };
+}
+function csatRows(){
+  const from=S.reportFrom, to=S.reportTo;
+  return (S.orders||[]).filter(o=>o.status==='completed'&&orderApproved(o)&&o.scheduled_date>=from&&o.scheduled_date<=to).sort((a,b)=>String(a.scheduled_date).localeCompare(String(b.scheduled_date))||String(a.unit_code||'').localeCompare(String(b.unit_code||''),'en',{numeric:true}));
+}
+function csatStats(rows){
+  const sc=rows.filter(o=>o.csat_score!=null&&o.csat_score!=='').map(o=>+o.csat_score), n=sc.length;
+  const avg=n?sc.reduce((a,b)=>a+b,0)/n:0, dist=[1,2,3,4,5].map(k=>sc.filter(x=>x===k).length), sat=sc.filter(x=>x>=4).length;
+  return { n, avg, dist, satPct:n?Math.round(sat*100/n):0, pending:rows.length-n, total:rows.length };
+}
+function renderCsatReport(){
+  const rows=csatRows(), st=csatStats(rows);
+  return `<div class="stat-row"><div class="stat mint"><div class="num">${st.n?st.avg.toFixed(2):'-'} / 5</div><div class="lbl">متوسط CSAT</div></div><div class="stat blue"><div class="num">${st.satPct}%</div><div class="lbl">راضي (4 و5)</div></div><div class="stat amber"><div class="num">${st.n}/${st.total}</div><div class="lbl">خدمات منتهية اتسجل لها CSAT</div></div></div>
+  <div class="card" style="margin-bottom:14px;"><div style="font-weight:800;margin-bottom:6px;">توزيع التقييمات</div>${[5,4,3,2,1].map(k=>`<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px;"><span style="width:60px;">${'⭐'.repeat(k)}</span><div style="flex:1;background:var(--sand);border-radius:8px;height:12px;"><div style="width:${st.n?Math.round(st.dist[k-1]*100/st.n):0}%;background:${k>=4?'var(--mint)':k===3?'var(--amber)':'var(--coral)'};height:12px;border-radius:8px;"></div></div><b style="width:30px;text-align:left;">${st.dist[k-1]}</b></div>`).join('')}</div>
+  <div class="tbl-wrap"><table><thead><tr><th>رقم الوحدة</th><th>نوع الخدمة</th><th>Salesforce</th><th>التاريخ</th><th>CSAT</th><th>ملاحظات العميل</th></tr></thead><tbody>${rows.length?rows.map(o=>`<tr><td>${esc(o.unit_code||'-')}</td><td>${esc(ORDER_TYPE_LABEL[o.order_type]||o.order_type||'')}</td><td>${esc(o.client_info||'-')}</td><td>${esc(o.scheduled_date||'')}</td><td>${o.csat_score!=null&&o.csat_score!==''?'<b style="color:'+(o.csat_score>=4?'var(--mint)':o.csat_score===3?'var(--amber)':'var(--coral)')+'">'+o.csat_score+' / 5</b>':'<span style="color:var(--text-dim);">لسه</span>'}</td><td style="max-width:260px;text-align:right;">${esc(o.csat_comment||'')}</td></tr>`).join(''):'<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text-dim);">مفيش خدمات مدفوعة منتهية في الفترة دي</td></tr>'}</tbody></table></div>`;
+}
 function renderOrders(){
   const role=S.profile.role;
   const isApprover = role==='admin'||role==='opm';
@@ -3397,7 +3455,7 @@ ${canManage?`<button class="ghost-btn" id="ord-xl">📥 Excel — المنتهي
         <option value="paid" ${o.payment_status==='paid'?'selected':''}>مدفوع</option>
       </select>` : (PAYMENT_STATUS_LABEL[o.payment_status]||'غير مدفوع')}</td>`}
       <td>${o.scheduled_date}<div style="font-size:11px;color:var(--text-dim);">${fmt12(o.scheduled_time,'-')}</div></td>
-      <td>${statusCell}</td>
+      <td>${statusCell}${csatBtnHtml(o)}</td>
       <td><button class="ghost-btn" data-ord-open="${o.id}">تفاصيل ›</button></td>
     </tr>`;
   }).join(''): `<tr><td colspan="${hideMoney?5:7}" style="text-align:center;padding:24px;color:var(--text-dim);">لا توجد أوردرات</td></tr>`}
@@ -3416,6 +3474,7 @@ ${canManage?`<button class="ghost-btn" id="ord-xl">📥 Excel — المنتهي
 }
 function bindOrders(){
   bindDrawer();
+  bindCsat();
   document.querySelectorAll('[data-ord-open]').forEach(b=>b.onclick=()=>{ S.drawer={kind:'order', id:b.dataset.ordOpen}; render(); });
   const _om=document.getElementById('ord-more'); if(_om) _om.onclick=()=>{ S.ordLimit=(S.ordLimit||30)+30; render(); };
   const _od=document.getElementById('ord-date'); if(_od) _od.onchange=e=>{ S.ordersDate=e.target.value; S.ordLimit=30; render(); };
@@ -6336,11 +6395,13 @@ function renderReportsMain(){
       <option value="checklist" ${type==='checklist'?'selected':''}>المهمات المجدولة</option>
       <option value="attendance" ${type==='attendance'?'selected':''}>الحضور</option>
       <option value="manpower" ${type==='manpower'?'selected':''}>عجز العمالة</option>
+      <option value="csat" ${type==='csat'?'selected':''}>CSAT — رضا العملاء (الخدمة المدفوعة)</option>
     </select></div>
     <button class="ghost-btn" id="rp-go">تحديث</button>
     <button class="primary-btn" id="rp-export">📊 تصدير Excel</button>
   </div>`;
 
+  if(type==='csat') return toolbar+renderCsatReport();
   if(type==='manpower') return toolbar+`<div style="font-size:12px;color:var(--text-dim);margin-bottom:10px;">تقرير عجز العمالة بيتحسب على الشهر (اختار الشهر من الخانة تحت) — مش على فترة "من / إلى".</div>`+renderMpSection();
   if(type==='all'){
     const attendanceTotal = attendance.reduce((s,a)=> s+a.site_manager_count+a.site_admin_count+a.senior_supervisor_count+a.supervisor_count+a.worker_count, 0);
@@ -6430,6 +6491,11 @@ async function exportReportExcel(){
   if(want('waste')) addSheet(data.waste, 'رفع المخلفات', [['description','الوصف'],['date','التاريخ'],['status','الحالة',statusFmt],['reason','السبب']]);
   if(want('checklist')) addSheet(data.checklist, 'المهمات المجدولة', [['date','التاريخ'],['list_name','القائمة'],['status','الحالة',(v,r)=>v==='completed'?'تم اعتمادها':(r.supervisor_marked_done?'بانتظار اعتماد المشرف الأول':((r.date<S.today || taskMissed((S.taskLists||[]).find(l=>l.id===r.list_id),r))?'أُغلقت قبل الإنجاز':'قيد التنفيذ'))],['assigned_to','مسندة إلى',v=>shownName(v)||''],['rework_count','مرات إعادة التنفيذ']]);
   if(want('attendance')) addSheet(data.attendance, 'الحضور', [['date','التاريخ'],['shift','الوردية',shiftFmt],['site_manager_count','مدير موقع'],['site_admin_count','إداري موقع'],['senior_supervisor_count','مشرف أول'],['supervisor_count','مشرف'],['worker_count','عامل'],['status','الحالة',statusFmt]]);
+  if(type==='csat'){
+    const rows=csatRows(), st=csatStats(rows);
+    const data=rows.map(o=>({ 'رقم الوحدة':o.unit_code||'', 'نوع الخدمة':ORDER_TYPE_LABEL[o.order_type]||o.order_type||'', 'رقم Salesforce':o.client_info||'', 'التاريخ':o.scheduled_date||'', 'السعر (ج.م)':(o.price==null||o.price==='')?'':+o.price, 'CSAT (من 5)':(o.csat_score==null||o.csat_score==='')?'لسه':+o.csat_score, 'ملاحظات العميل':o.csat_comment||'' }));
+    if(data.length){ data.push({}); data.push({ 'رقم الوحدة':'متوسط CSAT', 'نوع الخدمة':st.n?+st.avg.toFixed(2):'-', 'رقم Salesforce':'راضي (4 و5)', 'التاريخ':st.satPct+'%', 'السعر (ج.م)':'اتسجل لها', 'CSAT (من 5)':st.n+' من '+st.total }); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'CSAT'); }
+  }
   if(type==='manpower'){
     if(!S.mpLoaded){ await Promise.all([loadMpSettings(), loadAttendance()]); }
     const month=S.mpMonth||S.today.slice(0,7), md=mpCompute(month);
@@ -6705,6 +6771,7 @@ function renderModal(){
   if(m.type==='mrEdit') return renderMrEdit();
   if(m.type==='dvExport') return renderDvExport();
   if(m.type==='ordXl') return renderOrdXl();
+  if(m.type==='csat') return renderCsatModal();
   if(m.type==='opmReject') return renderOpmReject();
   if(m.type==='monthlyFinance') return modalWrap('Monthly Finance Breakdown', renderMonthlyFinance(), 'full');
   if(m.type==='addDelivery') return modalWrap('إضافة وحدة تسليم', `
@@ -7219,6 +7286,7 @@ function bindModalEvents(){
   }
   bindDupUnits();
   bindOrdXl();
+  bindCsat();
   bindOpmReject();
   const addKpiBtn=document.getElementById('add-kpi-btn');
   if(document.getElementById('kpi-auto-note')) bindKpiAuto(!!addKpiBtn);
@@ -8137,322 +8205,6 @@ ZW.hooks.onOnline=async()=>{
   registerAuthListener();
   if(S.session) await bootApp(); else render();
 })();
-
-/* ============================= الإيميلات المهمة (فرز Outlook — قراءة فقط) =============================
-   - بيربط Outlook/Microsoft 365 عن طريق Microsoft Graph + MSAL (صلاحية Mail.Read بس).
-   - التوكن بيفضل في ذاكرة المتصفح بس، ومفيش أي إيميل بيتخزّن في Supabase.
-   - الفرز بالقواعد (مبعوتلك أنت؟ اسمك جوه الرسالة؟ طلب/سؤال؟ نشرة/إشعار آلي؟).
-   - الإعدادات (أسماء، مرسلين متكتّمين، إلخ) محفوظة في localStorage لكل مستخدم.
-======================================================================================= */
-const IB_CLIENT_ID_DEFAULT = ''; // ← ضع هنا Application (client) ID من Azure (أو الصقه من الشاشة نفسها)
-const IB_SCOPES = ['Mail.Read'];
-const IB_MSAL_SRC = 'https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js';
-const IB_MAX_FETCH = 150;
-Object.assign(S,{ inbox:{ uid:'', token:null, exp:0, authLost:false, app:null, acct:null, me:'', busy:false, progress:'', err:'', raw:[], items:[], scanned:0, more:false, loadedAt:0, days:3, showMaybe:true, showHidden:false, _init:false } });
-
-function ibUid(){ return (S.session&&S.session.user&&S.session.user.id)||'x'; }
-function ibLs(k,def){ try{ const v=localStorage.getItem('ib_'+ibUid()+'_'+k); return v==null?def:JSON.parse(v); }catch(e){ return def; } }
-function ibLsSet(k,v){ try{ localStorage.setItem('ib_'+ibUid()+'_'+k, JSON.stringify(v)); }catch(e){} }
-
-/* ---------- تطبيع النص العربي/الإنجليزي ---------- */
-function ibStrip(s){ return (s||'').replace(/[\u064B-\u065F\u0670\u0640]/g,''); }
-function ibFoldName(s){ return s.replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').toLowerCase(); }           // للأسماء: بدون ى→ي عشان "علي" ≠ "على"
-function ibFoldCue(s){ return ibFoldName(s).replace(/ى/g,'ي'); }                                    // للكلمات الدالة على طلب
-const IB_CUES_AR = ['من فضلك','ياريت','يرجى','برجاء','أرجو','عاجل','ضروري','محتاج','ابعت','ارسل','راجع','اعتمد','وافق','تأكيد','رد على','آخر موعد','مطلوب','متابعة','موعد','اجتماع'].map(c=>ibFoldCue(ibStrip(c)));
-const IB_CUES_EN = ['please','kindly','urgent','asap','deadline','action required','can you','could you','would you','need you','your approval','approve','confirm','reminder','follow up','follow-up','awaiting','by eod','by tomorrow'];
-
-/* ---------- عناوين الإيميل ---------- */
-function ibCanon(e){ e=(e||'').toLowerCase(); const p=e.split('@'); if(p.length!==2) return e; if(p[1]==='gmail.com'||p[1]==='googlemail.com') return p[0].split('+')[0].replace(/\./g,'')+'@gmail.com'; return e; }
-function ibEmails(h){ return ((h||'').match(/[A-Za-z0-9._%+\-']+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+/g)||[]).map(ibCanon); }
-function ibFromName(h){ h=h||''; const m=h.match(/^\s*"?([^"<]*?)"?\s*</); const n=m&&m[1].trim(); return n || (h.match(/[^\s<>]+@[^\s<>]+/)||[''])[0]; }
-
-/* ---------- قراءة جسم الرسالة ---------- */
-// الكلام الجديد بس (من غير الردود المقتبسة)
-function ibFreshText(t){
-  t=(t||'').replace(/\r/g,'');
-  const cut=t.search(/^(?:on .{5,120} wrote:|في .{5,120} كتب.*:|-{2,}\s*original message\s*-{2,}|_{8,}|from:\s.+\nsent:|من:\s.+\nتم الإرسال:)/im);
-  if(cut>0) t=t.slice(0,cut);
-  t=t.split('\n').filter(l=>!/^\s*>/.test(l)).join('\n');
-  return t.replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim().slice(0,4000);
-}
-function ibParse(msg){
-  const H={}; (msg.internetMessageHeaders||[]).forEach(h=>{ H[(h.name||'').toLowerCase()]=h.value; });
-  const em=x=>((x&&x.emailAddress&&x.emailAddress.address)||''), rc=arr=>(arr||[]).map(em).filter(Boolean).map(ibCanon);
-  const fr=msg.from&&msg.from.emailAddress||{};
-  const labels=['INBOX'];
-  if(msg.flag&&msg.flag.flagStatus==='flagged') labels.push('STARRED');
-  if(msg.importance==='high') labels.push('IMPORTANT');
-  if(msg.inferenceClassification==='other') labels.push('CATEGORY_UPDATES');
-  const subj=msg.subject||'(بدون عنوان)';
-  return {
-    id:msg.id, threadId:msg.conversationId||msg.id, ts:Date.parse(msg.receivedDateTime)||0, labels, webLink:msg.webLink||'',
-    subject:subj, fromName:fr.name||fr.address||'', fromEmail:ibCanon(fr.address||''),
-    to:rc(msg.toRecipients), cc:rc(msg.ccRecipients),
-    hasListId:!!H['list-id'], hasUnsub:!!H['list-unsubscribe'], precedence:(H['precedence']||'').toLowerCase(),
-    auto:!!H['auto-submitted']&&H['auto-submitted'].toLowerCase()!=='no',
-    invite:/eventMessage/i.test(msg['@odata.type']||'')||/^(invitation|دعوة)/i.test(subj),
-    snippet:msg.bodyPreview||'', fresh:ibFreshText((msg.body&&msg.body.content)||msg.bodyPreview||'')
-  };
-}
-function ibSentence(raw,i){
-  if(i<0||i>=raw.length) return '';
-  const br=/[.\n!؟?]/; let a=i; while(a>0 && !br.test(raw[a-1]) && i-a<160) a--;
-  let b=i; while(b<raw.length && !br.test(raw[b]) && b-i<160) b++;
-  return raw.slice(a,Math.min(b+1,raw.length)).replace(/\s+/g,' ').trim().slice(0,240);
-}
-
-/* ---------- الإعدادات والفرز ---------- */
-function ibMyNames(){
-  const saved=ibLs('names',null); let list=Array.isArray(saved)?saved:[];
-  if(!list.length){
-    const n=((typeof myName==='function'&&myName())||(S.profile&&S.profile.full_name)||'').trim();
-    if(n){ list=[n]; const f=n.split(/\s+/)[0]; if(f&&f!==n) list.push(f); }
-  }
-  return list.map(x=>(x||'').trim()).filter(Boolean);
-}
-function ibCfg(){
-  const me=new Set(); if(S.inbox.me) me.add(ibCanon(S.inbox.me));
-  const nameRes=[];
-  ibMyNames().forEach(n=>{
-    if(n.includes('@')){ me.add(ibCanon(n)); return; }
-    const f=ibFoldName(ibStrip(n)).trim(); if(f.length<3) return;
-    const e=f.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+');
-    try{ nameRes.push(new RegExp('(^|[^\\p{L}\\p{N}])(?:[ولبفك]|ال)?'+e+'(?![\\p{L}\\p{N}])','u')); }catch(x){}
-  });
-  return { me, nameRes, vip:new Set(ibLs('vip',[])), muted:new Set(ibLs('muted',[])), done:new Set(ibLs('done',[])) };
-}
-function ibScore(m,cfg){
-  let s=0; const pos=[], neg=[]; let quote='';
-  const inTo=m.to.some(a=>cfg.me.has(a)), inCc=m.cc.some(a=>cfg.me.has(a));
-  const isVip=cfg.vip.has(m.fromEmail);
-  if(isVip){ s+=10; pos.push(['مرسل مهم عندك','imp']); }
-  if(inTo){ if(m.to.length<=3){ s+=3; pos.push(['متبعتلك أنت','imp']); } else { s+=1.5; pos.push(['متبعتلك ضمن مجموعة','may']); } }
-  else if(inCc){ s+=1; pos.push(['إنت في النسخة (CC)','may']); }
-
-  const raw=ibStrip(m.fresh), fName=ibFoldName(raw), fCue=ibFoldCue(raw);
-  let direct=inTo&&m.to.length<=3, mentioned=false;
-  for(const re of cfg.nameRes){
-    const mm=re.exec(fName);
-    if(mm){ const idx=mm.index+mm[1].length, early=idx<140; s+=early?3:2; pos.push([early?'بيناديك بالاسم':'اسمك مذكور في الرسالة','imp']); direct=true; mentioned=true; quote=ibSentence(raw,idx); break; }
-  }
-  if(direct){
-    const hit=IB_CUES_AR.concat(IB_CUES_EN).filter(c=>fCue.includes(c));
-    if(hit.length){ s+=Math.min(2,hit.length); pos.push(['فيه طلب/متابعة','may']); if(!quote) quote=ibSentence(raw,fCue.indexOf(hit[0])); }
-    const q=raw.search(/[?؟]/);
-    if(q>=0){ s+=1; pos.push(['فيه سؤال','may']); if(!quote) quote=ibSentence(raw,q); }
-  }
-  if(m.invite){ s+=2; pos.push(['دعوة اجتماع','imp']); }
-  if(m.labels.includes('STARRED')){ s+=2; pos.push(['عليه علامة (Flag)','imp']); }
-  if(m.labels.includes('IMPORTANT')){ s+=1; pos.push(['المرسل معلّمه مهم','may']); }
-
-  const lp=(m.fromEmail.split('@')[0]||'');
-  const noreply=/^(no-?reply|do-?not-?reply|donotreply|mailer-daemon|postmaster|bounce)/i.test(lp);
-  const promo=m.labels.includes('CATEGORY_PROMOTIONS'), social=m.labels.includes('CATEGORY_SOCIAL');
-  const bulk=m.hasUnsub||m.hasListId||m.auto||/bulk|list|junk/.test(m.precedence)||noreply||promo||social;
-  if(bulk) neg.push([promo?'إعلان':social?'سوشيال':noreply?'رسالة آلية (no-reply)':'نشرة/إشعار آلي','low']);
-  if(m.labels.includes('CATEGORY_UPDATES')||m.labels.includes('CATEGORY_FORUMS')){ s-=1.5; if(!bulk) neg.push(['تحديثات/منتديات','low']); }
-  if(!isVip){
-    if(promo||social){ if(s>0.5) s=0.5; }
-    else if(bulk){ const cap=mentioned?2:0.5; if(s>cap) s=cap; }
-  }
-  const cls=s>=3?'imp':s>=1?'may':'low';
-  return { score:s, cls, why:(cls==='low'?neg:pos.concat(bulk?neg:[])), quote:(cls==='low'?'':quote) };
-}
-function ibRescore(){
-  const I=S.inbox, cfg=ibCfg();
-  I.items=I.raw.map(m=>Object.assign({},m,ibScore(m,cfg))).filter(x=>!cfg.done.has(x.id));
-  I.items.forEach(x=>{ if(cfg.muted.has(x.fromEmail)){ x.cls='low'; x.score=-1; x.why=[['مرسل متكتّم','low']]; x.quote=''; x.muted=true; } });
-  I.items.sort((a,b)=>b.score-a.score||b.ts-a.ts);
-}
-
-/* ---------- Microsoft Graph ---------- */
-function ibClientId(){ return ((ibLs('cid','')||IB_CLIENT_ID_DEFAULT)||'').trim(); }
-function ibLoadMsal(){
-  return new Promise((res,rej)=>{
-    if(window.msal&&msal.PublicClientApplication) return res();
-    const old=document.getElementById('ib-msal'); if(old){ old.addEventListener('load',()=>res()); old.addEventListener('error',()=>rej(new Error('تعذّر تحميل خدمة مايكروسوفت'))); return; }
-    const sc=document.createElement('script'); sc.id='ib-msal'; sc.src=IB_MSAL_SRC; sc.async=true;
-    sc.onload=()=>res(); sc.onerror=()=>rej(new Error('تعذّر تحميل خدمة مايكروسوفت — اتأكد من الإنترنت'));
-    document.head.appendChild(sc);
-  });
-}
-async function ibConnect(){
-  const cid=ibClientId(); if(!cid) throw new Error('محتاج Application (client) ID الأول (الخطوات تحت)');
-  await ibLoadMsal();
-  const I=S.inbox;
-  if(!I.app||I.appCid!==cid){
-    I.app=new msal.PublicClientApplication({ auth:{ clientId:cid, authority:'https://login.microsoftonline.com/common', redirectUri:location.origin }, cache:{ cacheLocation:'sessionStorage' } });
-    I.appCid=cid; await I.app.initialize();
-  }
-  const acct=I.acct||I.app.getAllAccounts()[0]||null; let r=null;
-  try{
-    if(acct) r=await I.app.acquireTokenSilent({ scopes:IB_SCOPES, account:acct });
-  }catch(e){ r=null; }
-  if(!r){
-    try{ r=await I.app.acquireTokenPopup({ scopes:IB_SCOPES, account:acct||undefined, prompt:acct?undefined:'select_account' }); }
-    catch(e){
-      const c=(e&&e.errorCode)||'';
-      throw new Error(/user_cancelled/.test(c)?'قفلت نافذة مايكروسوفت قبل الموافقة':/popup_window_error|empty_window/.test(c)?'المتصفح منع نافذة مايكروسوفت — اسمح بالـ popup وجرّب تاني':(e&&e.errorMessage)||'فشل الربط بمايكروسوفت');
-    }
-  }
-  I.acct=r.account||acct; I.token=r.accessToken; I.exp=(r.expiresOn&&+new Date(r.expiresOn))||Date.now()+3000000; I.authLost=false;
-}
-async function ibApi(url){
-  const I=S.inbox; if(!I.token) throw new Error('مش متربوط بمايكروسوفت');
-  for(let a=0;a<4;a++){
-    const r=await fetch(url,{ headers:{ Authorization:'Bearer '+I.token, Prefer:'outlook.body-content-type="text"' } });
-    if(r.status===401){ I.token=null; I.authLost=true; throw new Error('جلسة مايكروسوفت خلصت — اضغط تحديث تاني'); }
-    if(r.ok) return r.json();
-    if(r.status===429||r.status===503||r.status===504){ const w=(+r.headers.get('Retry-After')||0)*1000||700*(a+1); await new Promise(x=>setTimeout(x,Math.min(w,8000))); continue; }
-    let j=null; try{ j=await r.json(); }catch(e){}
-    const code=(j&&j.error&&j.error.code)||'';
-    if(r.status===403||/Authorization_RequestDenied|ErrorAccessDenied/i.test(code)) throw new Error('الصلاحية مش كفاية — تأكد إن Mail.Read مضافة في Azure ووافقت عليها');
-    throw new Error((j&&j.error&&j.error.message)||('خطأ '+r.status));
-  }
-  throw new Error('مايكروسوفت مشغول — جرّب بعد شوية');
-}
-async function ibLoad(){
-  const I=S.inbox; if(I.busy) return;
-  try{
-    if(!I.token||Date.now()>I.exp-60000){ await ibConnect(); }
-    I.uid=ibUid(); I.busy=true; I.err=''; I.progress='بجيب الإيميلات...'; render();
-    const me=await ibApi('https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName');
-    I.me=me.mail||me.userPrincipalName||I.me;
-    const since=new Date(Date.now()-I.days*864e5).toISOString();
-    const sel='id,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,body,importance,inferenceClassification,flag,conversationId,webLink,internetMessageHeaders';
-    let url='https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$top=50&$orderby='+encodeURIComponent('receivedDateTime desc')+'&$filter='+encodeURIComponent('receivedDateTime ge '+since)+'&$select='+sel;
-    const all=[]; let more=false;
-    while(url){
-      const r=await ibApi(url); (r.value||[]).forEach(x=>all.push(x)); url=r['@odata.nextLink']||null;
-      ibProg('جبت '+Math.min(all.length,IB_MAX_FETCH)+' إيميل...');
-      if(all.length>=IB_MAX_FETCH){ if(url||all.length>IB_MAX_FETCH) more=true; break; }
-    }
-    const meC=ibCanon(I.me);
-    I.raw=all.slice(0,IB_MAX_FETCH).map(ibParse).filter(m=>m.fromEmail!==meC);
-    I.scanned=I.raw.length; I.more=more; I.loadedAt=Date.now();
-    ibRescore(); I.busy=false; I.progress=''; render();
-  }catch(e){ I.busy=false; I.progress=''; I.err=(e&&e.message)||String(e); render(); }
-}
-function ibProg(t){ S.inbox.progress=t; const e=document.getElementById('ib-prog'); if(e) e.textContent=t; }
-async function ibDisconnect(){
-  const I=S.inbox;
-  try{ if(I.app) await I.app.logoutRedirect({ account:I.acct||undefined, onRedirectNavigate:()=>false }); }catch(e){}
-  I.token=null; I.exp=0; I.acct=null; I.raw=[]; I.items=[]; I.scanned=0; I.loadedAt=0; I.err=''; render();
-}
-function ibPush(key,val,cap){ const a=ibLs(key,[]); if(!a.includes(val)) a.push(val); ibLsSet(key,a.slice(-(cap||800))); }
-function ibAct(act,id,em){
-  if(act==='done'){ ibPush('done',id,800); }
-  else if(act==='mute'&&em){ ibPush('muted',em,300); ibLsSet('vip',ibLs('vip',[]).filter(x=>x!==em)); }
-  else if(act==='unmute'&&em){ ibLsSet('muted',ibLs('muted',[]).filter(x=>x!==em)); }
-  else if(act==='vip'&&em){ ibPush('vip',em,300); ibLsSet('muted',ibLs('muted',[]).filter(x=>x!==em)); }
-  ibRescore(); render();
-}
-
-/* ---------- الواجهة ---------- */
-function ibWhen(ts){
-  if(!ts) return '';
-  const d=new Date(ts), tz={ timeZone:'Africa/Cairo' };
-  const day=x=>new Intl.DateTimeFormat('en-CA',tz).format(x);
-  const f=o=>new Intl.DateTimeFormat('ar-EG',Object.assign({},tz,o)).format(d);
-  return day(d)===day(new Date()) ? f({ hour:'numeric', minute:'2-digit' }) : f({ day:'numeric', month:'short', hour:'numeric', minute:'2-digit' });
-}
-function ibBadge(t,k){
-  const c={ imp:'background:var(--coral-light);color:var(--coral)', may:'background:var(--amber-light);color:var(--amber)', low:'background:var(--sand);color:var(--text-dim)' }[k]||'';
-  return '<span class="badge" style="'+c+'">'+esc(t)+'</span>';
-}
-function ibItemHtml(x){
-  const link=x.webLink||'https://outlook.office.com/mail/';
-  const em=esc(x.fromEmail);
-  const acts = x.muted
-    ? '<button class="ghost-btn" data-ib="unmute" data-em="'+em+'">رجّع المرسل</button>'
-    : '<button class="ghost-btn" data-ib="done" data-id="'+esc(x.id)+'">تمّ ✓</button>'
-      + (x.cls==='low' ? '<button class="ghost-btn" data-ib="vip" data-em="'+em+'">ده مهم دايمًا</button>' : '<button class="ghost-btn" data-ib="mute" data-em="'+em+'">اكتم المرسل</button>');
-  return '<div class="ib-item '+x.cls+'">'
-    + '<div class="ib-top"><div class="ib-from">'+esc(x.fromName||x.fromEmail)+'</div><div class="ib-time">'+esc(ibWhen(x.ts))+'</div></div>'
-    + '<div class="ib-subj">'+esc(x.subject)+'</div>'
-    + (x.why&&x.why.length?'<div class="ib-why">'+x.why.map(w=>ibBadge(w[0],w[1])).join('')+'</div>':'')
-    + (x.quote?'<div class="ib-quote"><b>الكلام الموجّه ليك:</b> '+esc(x.quote)+'</div>':'')
-    + (x.cls!=='low'&&!x.quote&&x.snippet?'<div class="ib-snip">'+esc(x.snippet.slice(0,220))+'</div>':'')
-    + '<div class="ib-acts"><a class="ghost-btn" href="'+link+'" target="_blank" rel="noopener">فتح في Outlook</a>'+acts+'</div>'
-    + '</div>';
-}
-function ibSetupHtml(){
-  const origin=(location.origin&&location.origin!=='null')?location.origin:'(افتح التطبيق من رابطه الحقيقي مش من ملف على الجهاز)';
-  return '<details class="ib-help"><summary>إزاي أجيب Application (client) ID؟ (مرة واحدة)</summary><ol>'
-    + '<li>ادخل <b>portal.azure.com</b> بنفس حساب Outlook ← ابحث عن <b>App registrations</b> ← <b>New registration</b>.</li>'
-    + '<li>الاسم أي حاجة (مثلًا Mail Triage). في <b>Supported account types</b> اختار: <b>Accounts in any organizational directory and personal Microsoft accounts</b>.</li>'
-    + '<li>في <b>Redirect URI</b> اختار النوع <b>Single-page application (SPA)</b> وحط: <code dir="ltr">'+esc(origin)+'</code> ثم Register.</li>'
-    + '<li>من <b>API permissions</b> ← Add a permission ← Microsoft Graph ← <b>Delegated</b> ← ضيف <b>Mail.Read</b>.</li>'
-    + '<li>من صفحة Overview انسخ <b>Application (client) ID</b> والصقه فوق واضغط ربط. مفيش Secret محتاجه.</li>'
-    + '</ol><div style="font-size:12px;color:var(--text-dim);margin-top:6px;">لو الإيميل بتاع شغل وفيه قيود من الـ IT على تسجيل التطبيقات أو الموافقة على الصلاحيات، ممكن تحتاج موافقة الأدمن عندكم.</div></details>';
-}
-function renderInbox(){
-  const I=S.inbox;
-  if(I.uid&&I.uid!==ibUid()){ I.token=null; I.raw=[]; I.items=[]; I.uid=''; I.err=''; I._init=false; }
-  if(!I._init){ I._init=true; I.days=ibLs('days',3); }
-  const head='<div class="section-title"><h2>الإيميلات المهمة</h2></div>';
-  const cid=ibClientId();
-  let h=head;
-  if(I.err) h+='<div class="card" style="margin-bottom:12px;border-color:var(--coral);color:var(--coral);font-size:13px;">'+esc(I.err)+'</div>';
-  if(I.busy) return h+'<div class="card" style="text-align:center;padding:28px;"><div style="font-weight:800;margin-bottom:6px;">بفرزلك الإيميلات...</div><div id="ib-prog" style="font-size:13px;color:var(--text-dim);">'+esc(I.progress||'')+'</div></div>';
-  if(!I.token && !I.items.length){
-    return h+'<div class="card"><p style="margin:0 0 10px;line-height:1.8;font-size:13.5px;">اربط Outlook (قراءة فقط) وأنا أطلّعلك بس الإيميلات اللي <b>متبعتالك أنت</b> أو فيها كلام <b>موجّه ليك</b> جوه الرسالة، وأخفي النشرات والإعلانات والإشعارات الآلية. الإيميلات مبتتخزّنش في أي مكان.</p>'
-      + '<div class="form-row"><label>Application (client) ID</label><input id="ib-cid" dir="ltr" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="'+esc(cid)+'"></div>'
-      + '<button class="primary-btn" id="ib-connect">ربط Outlook وفرز الإيميلات</button></div>'
-      + '<div style="margin-top:12px;">'+ibSetupHtml()+'</div>';
-  }
-  const imp=I.items.filter(x=>x.cls==='imp'), may=I.items.filter(x=>x.cls==='may'), low=I.items.filter(x=>x.cls==='low');
-  h+='<div class="card" style="margin-bottom:12px;"><div class="toolbar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
-    + '<select id="ib-days"><option value="1"'+(I.days===1?' selected':'')+'>آخر يوم</option><option value="3"'+(I.days===3?' selected':'')+'>آخر 3 أيام</option><option value="7"'+(I.days===7?' selected':'')+'>آخر أسبوع</option><option value="14"'+(I.days===14?' selected':'')+'>آخر أسبوعين</option></select>'
-    + '<button class="primary-btn" id="ib-refresh">'+(I.token?'تحديث':'ربط تاني وتحديث')+'</button>'
-    + (I.token?'<button class="ghost-btn" id="ib-disc">فصل الربط</button>':'')
-    + '<span style="font-size:12px;color:var(--text-dim);">'+(I.me?esc(I.me)+' — ':'')+(I.loadedAt?'اتحدّث '+esc(ibWhen(I.loadedAt)):'')+'</span></div>'
-    + '<div class="ib-sum">'
-    + '<span class="badge" style="background:var(--coral-light);color:var(--coral);">مهم: '+imp.length+'</span>'
-    + '<span class="badge" style="background:var(--amber-light);color:var(--amber);">ممكن يهمك: '+may.length+'</span>'
-    + '<span class="badge" style="background:var(--sand);color:var(--text-dim);">اتخفى: '+low.length+'</span>'
-    + '<span style="font-size:12px;color:var(--text-dim);">من '+I.scanned+' إيميل'+(I.more?' (فيه أقدم ما اتفحصش — قلّل الفترة)':'')+'</span></div>'
-    + '<details class="ib-help" style="margin-top:10px;"><summary>أسماء وإيميلات بتميّزك</summary>'
-    + '<div style="font-size:12px;color:var(--text-dim);margin:6px 0;">اكتب الأسماء اللي الناس بتناديك بيها وأي إيميل تاني ليك، مفصولة بفاصلة. دي اللي بدوّر عليها جوه الرسائل.</div>'
-    + '<input id="ib-names" style="width:100%;" value="'+esc(ibMyNames().join('، '))+'"><button class="ghost-btn" id="ib-names-save" style="margin-top:6px;">حفظ وإعادة الفرز</button></details></div>';
-  if(!I.items.length) return h+'<div class="card" style="text-align:center;color:var(--text-dim);">مفيش إيميلات في الفترة دي.</div>';
-  h+= imp.length? imp.map(ibItemHtml).join('') : '<div class="card" style="text-align:center;color:var(--text-dim);margin-bottom:12px;">مفيش إيميلات مهمة دلوقتي 🎉</div>';
-  if(may.length) h+='<div class="section-title" style="margin-top:14px;"><h2 style="font-size:15px;">ممكن يهمك ('+may.length+')</h2><button class="ghost-btn" id="ib-t-may">'+(I.showMaybe?'إخفاء':'عرض')+'</button></div>'+(I.showMaybe?may.map(ibItemHtml).join(''):'');
-  if(low.length) h+='<div class="section-title" style="margin-top:14px;"><h2 style="font-size:15px;">اتخفّت ('+low.length+')</h2><button class="ghost-btn" id="ib-t-hid">'+(I.showHidden?'إخفاء':'عرض')+'</button></div>'+(I.showHidden?low.map(ibItemHtml).join(''):'');
-  return h;
-}
-function bindInbox(){
-  ibLoadMsal().catch(()=>{});
-  const $=id=>document.getElementById(id), I=S.inbox;
-  const on=(id,fn)=>{ const e=$(id); if(e) e.onclick=fn; };
-  on('ib-connect',()=>{ const c=$('ib-cid'); if(c&&c.value.trim()) ibLsSet('cid',c.value.trim()); ibLoad(); });
-  on('ib-refresh',()=>ibLoad());
-  on('ib-disc',()=>ibDisconnect());
-  on('ib-t-may',()=>{ I.showMaybe=!I.showMaybe; render(); });
-  on('ib-t-hid',()=>{ I.showHidden=!I.showHidden; render(); });
-  on('ib-names-save',()=>{ const v=($('ib-names')||{}).value||''; ibLsSet('names',v.split(/[,،\n]/).map(x=>x.trim()).filter(Boolean)); ibRescore(); toast('اتحفظ وأعدت الفرز',true); render(); });
-  const d=$('ib-days'); if(d) d.onchange=()=>{ I.days=+d.value||3; ibLsSet('days',I.days); ibLoad(); };
-  document.querySelectorAll('[data-ib]').forEach(b=>{ b.onclick=()=>ibAct(b.dataset.ib,b.dataset.id||'',b.dataset.em||''); });
-}
-(function ibInjectCss(){
-  if(document.getElementById('ib-css')) return;
-  const st=document.createElement('style'); st.id='ib-css';
-  st.textContent='.ib-sum{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}'
-  +'.ib-item{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;box-shadow:var(--shadow)}'
-  +'.ib-item.imp{border-right:4px solid var(--coral)}.ib-item.may{border-right:4px solid var(--amber)}.ib-item.low{opacity:.78}'
-  +'.ib-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}'
-  +'.ib-from{font-weight:800;font-size:14px}.ib-time{font-size:11.5px;color:var(--text-dim);white-space:nowrap}'
-  +'.ib-subj{font-weight:700;font-size:13.5px;margin:3px 0}'
-  +'.ib-why{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}'
-  +'.ib-quote{background:var(--amber-light);border-radius:8px;padding:8px 10px;font-size:13px;margin:8px 0;line-height:1.7}'
-  +'.ib-snip{font-size:12.5px;color:var(--text-dim);line-height:1.7}'
-  +'.ib-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}'
-  +'a.ghost-btn{text-decoration:none;display:inline-block}'
-  +'.ib-help{font-size:13px}.ib-help summary{cursor:pointer;font-weight:800}.ib-help ol{line-height:2;padding-inline-start:20px;margin:8px 0 0}'
-  +'.ib-help code{background:var(--sand);padding:2px 6px;border-radius:6px;font-size:12px}';
-  document.head.appendChild(st);
-})();
-
 
 if('serviceWorker' in navigator){
   window.addEventListener('load', ()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
