@@ -1027,17 +1027,18 @@ function esc(s){ return (s||'').toString().replace(/[&<>"']/g, c=>({'&':'&amp;',
 
 /* ============================= DB HELPERS ============================= */
 const DB_COLS={
-  paid_service_orders:'id,order_type,scheduled_date,scheduled_time,client_info,status,assigned_supervisor_id,opm_notes,created_by,assigned_by,created_at,updated_at,unit_code,postpone_reason,price,payment_status,approval_status,extra_reason,approved_by,approved_at,cancel_reason,has_pay_photo',
+  paid_service_orders:'id,order_type,scheduled_date,scheduled_time,client_info,status,assigned_supervisor_id,opm_notes,created_by,assigned_by,created_at,updated_at,unit_code,postpone_reason,price,payment_status,approval_status,extra_reason,approved_by,approved_at,cancel_reason,has_pay_photo,csat_score,csat_q1,csat_q2,csat_q3,csat_q4,csat_q5,csat_q6,csat_avg,csat_comment,csat_by,csat_at',
   pest_control_requests:'id,unit_code,service_type,scheduled_date,scheduled_time,status,assigned_supervisor_id,notes,created_by,created_at,updated_at,price,payment_status,has_pay_photo',
   supplier_invoices:'id,supplier_id,amount,discount,invoice_date,status,created_by,created_at,paid_at,phase,has_photo',
   suppliers:'id,name,category,service_description,budget,created_by,created_at,has_contract',
   unit_notes:'id,delivery_unit_id,note,created_by,created_at,has_photo',
   facade_works:'id,date,location_id,description,status,completed_by,completed_at,created_by,created_at,has_photo'
 };
+const DB_COLS_FALLBACK={ paid_service_orders:'id,order_type,scheduled_date,scheduled_time,client_info,status,assigned_supervisor_id,opm_notes,created_by,assigned_by,created_at,updated_at,unit_code,postpone_reason,price,payment_status,approval_status,extra_reason,approved_by,approved_at,cancel_reason,has_pay_photo' };
 async function dbSelect(table, filters){
-  let q = sb.from(table).select(DB_COLS[table]||'*');
-  if(filters) Object.keys(filters).forEach(k=>{ q = q.eq(k, filters[k]); });
-  const {data,error} = await q;
+  const run=cols=>{ let q = sb.from(table).select(cols); if(filters) Object.keys(filters).forEach(k=>{ q = q.eq(k, filters[k]); }); return q; };
+  let {data,error} = await run(DB_COLS[table]||'*');
+  if(error && DB_COLS_FALLBACK[table] && /csat_|column/i.test(error.message||'')){ ({data,error} = await run(DB_COLS_FALLBACK[table])); }   // لو SQL الـ CSAT لسه ما اتشغلش
   if(error){ console.error(table, error); if(error.code!=='ZW_OFFLINE') toast('تعذّر تحديث بيانات "'+table+'" — '+error.message, false); return null; }
   return data||[];
 }
@@ -3328,7 +3329,25 @@ function renderSideSvcForSupervisor(){
     ${ssStatusSelect('data-my-ss',x)}</div>`).join('') : '<p style="color:var(--text-dim);font-size:13px;">لا توجد وحدات خدمات النهاردة ولا في اليومين الجايين</p>'}`;
 }
 
-async function loadDeliveries(){ S.deliveries = (await dbSelect('delivery_units')) ?? S.deliveries; }
+const DELIV_RECENT_DAYS=60;   // التحميل العادي: آخر 60 يوم + كل المستقبل (الأقدم بيتحمّل للتقارير عند الطلب)
+async function loadDeliveries(){
+  try{
+    const from=taskDateAgo(DELIV_RECENT_DAYS);
+    const rows=await fmAllRows(()=>sb.from('delivery_units').select('*').gte('date',from).order('date',{ascending:true}).order('id',{ascending:true}));
+    S.deliveries=rows; return;
+  }catch(e){ console.warn('loadDeliveries paged',e&&e.message); }
+  const d=await dbSelect('delivery_units'); if(d) S.deliveries=d;
+}
+async function ensureDeliveryHistory(from){
+  const dOld=taskDateAgo(DELIV_RECENT_DAYS);
+  if(!from || from>=dOld) return false;
+  if(S._delivHistFrom && S._delivHistFrom<=from) return false;
+  const upTo=S._delivHistFrom||dOld;
+  try{
+    const rows=await fmAllRows(()=>sb.from('delivery_units').select('*').gte('date',from).lt('date',upTo).order('date',{ascending:true}).order('id',{ascending:true}));
+    S.deliveriesHist=(S.deliveriesHist||[]).concat(rows); S._delivHistFrom=from; return true;
+  }catch(e){ console.error('delivery history',e); toast('تعذّر تحميل وحدات التسليم القديمة للتقرير',false); return false; }
+}
 async function loadUnitNotes(){ S.unitNotes = (await dbSelect('unit_notes')) ?? S.unitNotes; }
 
 /* ============================= PAID SERVICE ORDERS ============================= */
@@ -3394,12 +3413,35 @@ function renderCsatReport(){
   <div style="font-size:11.5px;color:var(--text-dim);margin-top:6px;">البنود: ${CSAT_Q.map((x,i)=>(i+1)+' '+x[1]).join(' — ')}</div>`;
 }
 /* ---- بيانات العميل في الأوردر (الأدمن وOPM بس) + اتصال Teams — الرقم ما بيظهرش كامل لأي حد ---- */
+function clientAdmin(){ return S.profile&&S.profile.role==='admin'; }
 function renderClientBlock(o){
   if(!csatCan()||!o.unit_code) return '';
   S.uClients=S.uClients||{}; const key=unitKey(o.unit_code), c=S.uClients[key];
   if(c===undefined){ if(!S._ucReq) S._ucReq={}; if(!S._ucReq[key]){ S._ucReq[key]=1; setTimeout(()=>loadUnitClient(o.unit_code),30); } return `<div class="sp-kv"><span>العميل</span><span style="color:var(--text-dim);">جاري التحميل...</span></div>`; }
-  if(!c||!c.found) return `<div class="sp-kv"><span>العميل</span><span style="color:var(--text-dim);">مفيش بيانات للوحدة دي</span></div>`;
-  return `<div class="sp-kv"><span>العميل</span><b>${esc(c.name||'-')}</b></div><div class="sp-kv"><span>الموبايل</span><span dir="ltr" style="letter-spacing:1px;font-weight:700;">${esc(c.phone_masked||'-')}</span></div>${c.has_phone?`<div style="margin:8px 0;"><button class="primary-btn" data-client-call="${esc(o.unit_code)}|${esc(o.id)}" style="width:100%;justify-content:center;">📞 اتصل بالعميل عبر Teams</button><div style="font-size:11px;color:var(--text-dim);margin-top:4px;">الرقم مخفي — الاتصال بيتم من حساب Teams بتاعك بس.</div></div>`:''}`;
+  const editBtn=clientAdmin()?`<button class="ghost-btn" data-client-edit="${esc(o.unit_code)}" style="padding:3px 10px;font-size:12px;">✏️ ${c&&c.found?'تعديل':'إضافة بيانات العميل'}</button>`:'';
+  if(!c||!c.found) return `<div class="sp-kv"><span>العميل</span><span style="color:var(--text-dim);">مفيش بيانات للوحدة دي</span></div>${editBtn?`<div style="margin:6px 0;">${editBtn}</div>`:''}`;
+  const shown=clientAdmin()&&c.phone? c.phone : c.phone_masked;   // الرقم الكامل للأدمن بس — OPM بيشوفه بنجوم
+  return `<div class="sp-kv"><span>العميل</span><b>${esc(c.name||'-')}</b></div><div class="sp-kv"><span>الموبايل</span><span dir="ltr" style="letter-spacing:1px;font-weight:700;">${esc(shown||'-')}</span></div>
+    <div style="margin:8px 0;display:flex;gap:8px;flex-wrap:wrap;">${c.has_phone?`<button class="primary-btn" data-client-call="${esc(o.unit_code)}|${esc(o.id)}" style="flex:1;justify-content:center;">📞 اتصل بالعميل عبر Teams</button>`:''}${editBtn}</div>${clientAdmin()?'':'<div style="font-size:11px;color:var(--text-dim);">الرقم مخفي — الاتصال بيتم من حساب Teams بتاعك بس.</div>'}`;
+}
+function renderClientEdit(){
+  const m=S.modal, c=(S.uClients||{})[unitKey(m.unit)]||{};
+  return modalWrap('بيانات العميل — '+m.unit, `
+    <div class="form-row"><label>اسم العميل</label><input type="text" id="ce-name" value="${esc(m.name!=null?m.name:(c.name||''))}"></div>
+    <div class="form-row"><label>رقم الموبايل (بكود الدولة، مثال: 201012345678)</label><input type="tel" dir="ltr" id="ce-phone" value="${esc(m.phone!=null?m.phone:(c.phone||''))}" placeholder="201xxxxxxxxx"></div>
+    <p style="font-size:12px;color:var(--text-dim);line-height:1.8;">أي رقم يبدأ بـ01 بيتحوّل لكود مصر تلقائيًا. التعديل مسجّل باسمك.</p>
+    <button class="primary-btn" style="width:100%;justify-content:center;" id="ce-save">حفظ</button>`);
+}
+function bindClientEdit(){
+  document.querySelectorAll('[data-client-edit]').forEach(b=>b.onclick=()=>{ S.modal={ type:'clientEdit', unit:b.dataset.clientEdit }; render(); });
+  const sv=document.getElementById('ce-save'); if(!sv) return;
+  sv.onclick=async()=>{
+    const m=S.modal, name=document.getElementById('ce-name').value.trim(), phone=document.getElementById('ce-phone').value.trim();
+    if(!name&&!phone){ toast('اكتب الاسم أو الرقم',false); return; }
+    sv.disabled=true; const r=await sb.rpc('unit_client_set',{ p_unit:m.unit, p_name:name||null, p_phone:phone||null });
+    if(r.error){ toast('تعذّر الحفظ: '+r.error.message,false); sv.disabled=false; return; }
+    S.uClients=S.uClients||{}; S.uClients[unitKey(m.unit)]=r.data; S.modal=null; render(); toast('تم حفظ بيانات العميل',true);
+  };
 }
 async function loadUnitClient(unit){
   const key=unitKey(unit);
@@ -3508,7 +3550,7 @@ ${canManage?`<button class="ghost-btn" id="ord-xl">📥 Excel — المنتهي
 }
 function bindOrders(){
   bindDrawer();
-  bindCsat();
+  bindCsat(); bindClientEdit();
   document.querySelectorAll('[data-client-call]').forEach(b=>b.onclick=()=>{ const [u,id]=b.dataset.clientCall.split('|'); clientCall(u,id); });
   document.querySelectorAll('[data-ord-open]').forEach(b=>b.onclick=()=>{ S.drawer={kind:'order', id:b.dataset.ordOpen}; render(); });
   const _om=document.getElementById('ord-more'); if(_om) _om.onclick=()=>{ S.ordLimit=(S.ordLimit||30)+30; render(); };
@@ -6406,7 +6448,7 @@ function getReportData(){
   const from=S.reportFrom, to=S.reportTo;
   const inRange = ds => ds && ds>=from && ds<=to;
   return {
-    deliv: dedupeDeliveries(S.deliveries.filter(d=>inRange(d.date))),
+    deliv: dedupeDeliveries((S.deliveries||[]).concat(S.deliveriesHist||[]).filter(d=>inRange(d.date))),
     orders: S.orders.filter(o=>inRange(o.scheduled_date)),
     pest: (S.pest||[]).filter(p=>inRange(p.scheduled_date)),
     facade: (S.facade||[]).filter(f=>inRange(f.date)),
@@ -6479,12 +6521,12 @@ function renderReportsMain(){
 }
 function bindReportsMain(){
   bindMpSection();
-  ensureTaskHistory(S.reportFrom).then(ok=>{ if(ok) render(); });   // الافتراضي آخر 30 يوم → بيجيب المهمات الأقدم من 14 يوم مرة واحدة
+  Promise.all([ ensureTaskHistory(S.reportFrom), ensureDeliveryHistory(S.reportFrom) ]).then(r=>{ if(r[0]||r[1]) render(); });   // الافتراضي آخر 30 يوم → بيجيب المهمات الأقدم من 14 يوم مرة واحدة
   document.getElementById('rp-go').onclick=()=>{
     S.reportFrom=document.getElementById('rp-from').value;
     S.reportTo=document.getElementById('rp-to').value;
     S.reportType=document.getElementById('rp-type').value;
-    ensureTaskHistory(S.reportFrom).then(()=>render());
+    Promise.all([ ensureTaskHistory(S.reportFrom), ensureDeliveryHistory(S.reportFrom) ]).then(()=>render());
   };
   document.getElementById('rp-export').onclick=exportReportExcel;
   ['rp-from','rp-to','rp-type'].forEach(id=>{ const el=document.getElementById(id); if(el) el.onchange=()=>document.getElementById('rp-go').click(); });
@@ -6494,7 +6536,7 @@ async function exportReportExcel(){
   // خُد القيم الحالية من الخانات (مش لازم تدوس تحديث الأول)
   { const f=document.getElementById('rp-from'), t=document.getElementById('rp-to'), ty=document.getElementById('rp-type');
     if(f&&f.value) S.reportFrom=f.value; if(t&&t.value) S.reportTo=t.value; if(ty) S.reportType=ty.value; }
-  await ensureTaskHistory(S.reportFrom);
+  await ensureTaskHistory(S.reportFrom); await ensureDeliveryHistory(S.reportFrom);
   const type=S.reportType||'all';
   const want=(k)=> type==='all' || type===k;
   const data = getReportData();
@@ -6807,6 +6849,7 @@ function renderModal(){
   if(m.type==='dvExport') return renderDvExport();
   if(m.type==='ordXl') return renderOrdXl();
   if(m.type==='csat') return renderCsatModal();
+  if(m.type==='clientEdit') return renderClientEdit();
   if(m.type==='opmReject') return renderOpmReject();
   if(m.type==='monthlyFinance') return modalWrap('Monthly Finance Breakdown', renderMonthlyFinance(), 'full');
   if(m.type==='addDelivery') return modalWrap('إضافة وحدة تسليم', `
@@ -7322,6 +7365,7 @@ function bindModalEvents(){
   bindDupUnits();
   bindOrdXl();
   bindCsat();
+  bindClientEdit();
   bindOpmReject();
   const addKpiBtn=document.getElementById('add-kpi-btn');
   if(document.getElementById('kpi-auto-note')) bindKpiAuto(!!addKpiBtn);
