@@ -942,9 +942,9 @@ async function kpiPenaltyPest(month,phase,weight){
   const mi=kpiMonthInfo(month), out={ pts:0, total:0, failed:0, activeDays:0, D:mi.D, weight };
   if(!mi.days.length) return out;
   const phs= phase==='Phase 1'?['E1'] : phase==='Phase 2'?['E2'] : ['E1','E2'];
-  const [rows,done]=await Promise.all([ fmAllRows(()=>sb.from('pest_schedule_rows').select('id,phase,weekday')), fmAllRows(()=>sb.from('pest_schedule_done').select('row_id,date').gte('date',mi.first).lte('date',mi.last)) ]);
-  const doneSet=new Set(done.map(d=>d.row_id+'|'+d.date)), byDay={};
-  mi.days.forEach(d=>{ const wd=psWeekdayOf(d), rs=rows.filter(r=>phs.includes(r.phase) && r.weekday===wd); if(!rs.length) return; byDay[d]={ n:rs.length, bad:rs.filter(r=>!doneSet.has(r.id+'|'+d)).length }; });
+  const [rows,done]=await Promise.all([ fmAllRows(()=>sb.from('pest_schedule_rows').select('id,phase,weekday,season')), fmAllRows(()=>sb.from('pest_schedule_done').select('row_id,date,status').gte('date',mi.first).lte('date',mi.last)) ]);
+  const doneSet=new Set(done.filter(d=>d.status!=='not_done').map(d=>d.row_id+'|'+d.date)), byDay={};
+  mi.days.forEach(d=>{ const wd=psWeekdayOf(d), rs=rows.filter(r=>phs.includes(r.phase) && r.weekday===wd && (r.season||'summer')===psSeasonOf(d)); if(!rs.length) return; byDay[d]={ n:rs.length, bad:rs.filter(r=>!doneSet.has(r.id+'|'+d)).length }; });
   return kpiPenaltyFin(out,byDay,weight,mi.D);
 }
 let _kpiTok=0;
@@ -5619,12 +5619,12 @@ function svcLogDay(x){ return x.done_at ? violCairoDay(x.done_at) : String(x.log
 function wasteTime(iso){ return iso? new Date(iso).toLocaleTimeString('ar-EG',{ timeZone:'Africa/Cairo', hour:'numeric', minute:'2-digit', hour12:true }) : ''; }
 function pestReportModel(){
   const r=S.wasteRep||{}; const sched=r.sched||[]; const dn=r.schedDone||[]; const wd=psWeekdayOf(r.date||S.today);
-  const doneMap=new Map(dn.map(x=>[x.row_id,x]));
+  const doneMap=new Map(dn.filter(x=>x.status!=='not_done').map(x=>[x.row_id,x])); const ndMap=new Map(dn.filter(x=>x.status==='not_done').map(x=>[x.row_id,x]));
   const lbl=x=>x.task+' ('+fmt12(x.start_time,'-')+' – '+fmt12(x.end_time,'-')+')';
   return ['E1','E2'].map(ph=>{
-    const rows=sched.filter(x=>x.phase===ph && x.weekday===wd).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));
+    const rows=sched.filter(x=>x.phase===ph && x.weekday===wd && (x.season||'summer')===psSeasonOf(r.date||S.today)).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));
     const done=rows.filter(x=>doneMap.has(x.id)).map(x=>{ const d=doneMap.get(x.id); return { label:lbl(x), done_at:d.done_at, done_by_name:cleanStored(d.done_by_name), done_shift:x.shift }; });
-    return { name:PS_PHASE_LABEL[ph]+' — '+PS_DAYS[wd], total:rows.length, done, notDone:rows.filter(x=>!doneMap.has(x.id)).map(lbl) };
+    return { name:PS_PHASE_LABEL[ph]+' — '+PS_DAYS[wd], total:rows.length, done, notDone:rows.filter(x=>!doneMap.has(x.id)).map(x=>lbl(x)+(ndMap.has(x.id)?' — تعذّر: '+(ndMap.get(x.id).note||''):'')) };
   });
 }
 function wasteReportModel(){
@@ -5822,7 +5822,7 @@ const PS_SEED = {
   }
 };
 
-Object.assign(S,{ pestSched:[], pestSchedDone:[], pestSchedPhase:'E1', pestSchedDate:null, pestSchedView:'day', pestSchedEdit:false, pestSchedLoaded:false, psDraft:null });
+Object.assign(S,{ pestSchedSeason:null, pestTech:[], pestTechLoaded:false, pestSched:[], pestSchedDone:[], pestSchedPhase:'E1', pestSchedDate:null, pestSchedView:'day', pestSchedEdit:false, pestSchedLoaded:false, psDraft:null });
 let psLoading=false, psWarned=false;
 const PS_DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
 const PS_COLORS=['#5b9bd5','#92d050','#ffff00','#c55a11','#ff0000','#ffc000','#808080'];
@@ -5848,20 +5848,71 @@ function psBuildSeedRows(){
 }
 async function loadPestSched(){
   const {start,end}=psWeekRange();
-  const [r,d]=await Promise.all([
+  let [r,d]=await Promise.all([
     sb.from('pest_schedule_rows').select('*').order('position'),
-    sb.from('pest_schedule_done').select('*').gte('date',start).lte('date',end)
+    sb.from('pest_schedule_done').select('row_id,date,done_by,done_by_name,done_at,status,note,has_photo').gte('date',start).lte('date',end)
   ]);
+  if(d.error){ const d2=await sb.from('pest_schedule_done').select('*').gte('date',start).lte('date',end); d.data=d2.data; d.error=d2.error; }
   if(r.error){ console.warn('pest_schedule_rows',r.error.message); if(!psWarned){ psWarned=true; toast('جداول جدول الآفات ناقصة — شغّل update_v18.sql',false); } S.pestSched=[]; S.pestSchedDone=[]; S.pestSchedLoaded=true; return; }
   S.pestSched=r.data||[]; S.pestSchedDone=d.data||[]; S.pestSchedLoaded=true;
+  loadPestTech(); psAlertStart();
 }
-function psRowsFor(phase,wd,shift){
-  return (S.pestSched||[]).filter(r=>r.phase===phase && r.weekday===wd && r.shift===shift)
+async function loadPestTech(){
+  try{
+    const from=addDaysStr(S.today,-7);
+    const {data,error}=await sb.from('pest_tech_counts').select('*').gte('date',from).order('date',{ascending:false});
+    if(!error){ S.pestTech=data||[]; S.pestTechLoaded=true; }
+  }catch(e){}
+}
+let _psAlertOn=false; const _psAlerted=new Set();
+function psAlertStart(){
+  if(_psAlertOn) return; if(!S.profile || S.profile.role!=='pest_sv') return; _psAlertOn=true;
+  setInterval(()=>{
+    try{
+      if(!S.session||!S.profile||!S.pestSchedLoaded) return;
+      const n=psNowMinutes(), sea=psSeasonOf(S.today), wd=psWeekdayOf(S.today);
+      (S.pestSched||[]).filter(r=>(r.season||'summer')===sea && r.weekday===wd && !psRec(r.id,S.today)).forEach(r=>{
+        const st=psMin(r.start_time), en=psMin(r.end_time); let kind=null;
+        if(n>=en-10 && n<en) kind='end'; else if(n>=st && n<st+10) kind='start';
+        if(!kind) return; const key=r.id+'|'+S.today+'|'+kind; if(_psAlerted.has(key)) return; _psAlerted.add(key);
+        const ttl=kind==='end'?'⏰ باقي أقل من 10 دقايق على قفل البند':'▶️ بدأ وقت بند مكافحة';
+        const body=r.phase+' — '+r.task+' ('+fmt12(r.start_time,'-')+' – '+fmt12(r.end_time,'-')+')';
+        toast(ttl+': '+r.task,kind!=='end'); playAlertSound(); notifyDevice(ttl,body,'ps-'+key);
+      });
+    }catch(e){}
+  },30000);
+}
+function psSeasonOf(ds){ const m=parseInt(String(ds||S.today).slice(5,7),10); return (m>=3&&m<=8)?'summer':'winter'; }
+const PS_SEASON_LABEL={ summer:'☀️ خطة الصيف (مارس–أغسطس)', winter:'❄️ خطة الشتاء (سبتمبر–فبراير)' };
+// حالة البند (توقيت القاهرة): قبل ميعاده / مفتوح / اتقفل
+function psRowState(r,date){
+  if(date<S.today) return 'closed'; if(date>S.today) return 'before';
+  const n=psNowMinutes(); if(n<psMin(r.start_time)) return 'before'; if(n>=psMin(r.end_time)) return 'closed'; return 'open';
+}
+function psLeftTxt(r){ const left=psMin(r.end_time)-psNowMinutes(); if(left<=0) return ''; const h=Math.floor(left/60), m=left%60; return '⏱ باقي '+(h?h+' س ':'')+m+' د'; }
+function psRowsFor(phase,wd,shift,season){
+  season=season||psSeasonOf(S.pestSchedDate||S.today);
+  return (S.pestSched||[]).filter(r=>r.phase===phase && r.weekday===wd && r.shift===shift && (r.season||'summer')===season)
     .sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)) || (a.position||0)-(b.position||0));
 }
-function psIsDone(rowId,date){ return (S.pestSchedDone||[]).find(d=>d.row_id===rowId && d.date===date) || null; }
+function psRec(rowId,date){ return (S.pestSchedDone||[]).find(d=>d.row_id===rowId && d.date===date) || null; }
+function psIsDone(rowId,date){ const d=psRec(rowId,date); return (d && d.status!=='not_done') ? d : null; }
 function psNowMinutes(){ const p=new Intl.DateTimeFormat('en-GB',{ timeZone:'Africa/Cairo', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date()); const g=t=>parseInt(p.find(x=>x.type===t).value,10); return (g('hour')%24)*60+g('minute'); }
 function psMin(t){ const m=String(t).match(/^(\d{1,2}):(\d{2})/); return m? parseInt(m[1],10)*60+parseInt(m[2],10) : 0; }
+function renderPestTechCard(){
+  const role=S.profile.role; const canEdit=role==='admin'||role==='opm'||role==='pest_sv';
+  const cnt=(d,sh)=>{ const x=(S.pestTech||[]).find(t=>t.date===d&&t.shift===sh); return x? x.count : null; };
+  const t=S.today;
+  const cell=(sh,lbl)=>{ const v=cnt(t,sh); return canEdit
+    ? `<div class="form-row" style="margin:0;"><label>${lbl}</label><div style="display:flex;gap:6px;"><input type="number" min="0" inputmode="numeric" id="ptc-${sh}" value="${v==null?'':esc(v)}" placeholder="العدد" style="flex:1;"><button class="primary-btn" data-ptc-save="${sh}" style="padding:6px 12px;">حفظ</button></div></div>`
+    : `<div class="stat mint"><div class="num">${v==null?'—':esc(v)}</div><div class="lbl">${lbl}</div></div>`; };
+  const hist=[0,1,2,3,4,5,6].map(n=>addDaysStr(t,-n)).filter(d=>cnt(d,'morning')!=null||cnt(d,'evening')!=null);
+  return `<div class="card" style="margin-bottom:14px;"><h3 style="margin:0 0 8px;font-size:14px;">👷 أعداد الفنيين — النهارده</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">${cell('morning','الشيفت الصباحي')}${cell('evening','الشيفت المسائي')}</div>
+    ${hist.length>1?`<details style="margin-top:10px;"><summary style="cursor:pointer;font-size:12.5px;color:var(--text-dim);">آخر 7 أيام</summary>
+      <div class="tbl-wrap"><table><thead><tr><th>التاريخ</th><th>صباحي</th><th>مسائي</th></tr></thead><tbody>${hist.map(d=>`<tr><td>${esc(d)}</td><td>${cnt(d,'morning')==null?'—':esc(cnt(d,'morning'))}</td><td>${cnt(d,'evening')==null?'—':esc(cnt(d,'evening'))}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+  </div>`;
+}
 function renderPestSched(){
   const role=S.profile.role; const isMgr=role==='admin'||role==='opm';
   if(!(isMgr||role==='pest_sv')) return '';
@@ -5874,9 +5925,13 @@ function renderPestSched(){
     return title+`<div class="card"><p style="font-size:13px;color:var(--text-dim);line-height:1.8;margin:0 0 10px;">الجدول الأسبوعي للمرحلتين لسه ما اتحمّلش.</p>${isMgr?'<button class="primary-btn" id="ps-seed">📥 تحميل جدول المرحلتين (E1 + E2)</button>':''}</div>`;
   }
   const phase=S.pestSchedPhase; const date=S.pestSchedDate||S.today; const wd=psWeekdayOf(date);
-  const canTick=(date===S.today)||isMgr;
+  const dateSeason=psSeasonOf(date); const season=S.pestSchedSeason||dateSeason; const seasonOk=(season===dateSeason);
+  const canTick=((date===S.today)||isMgr) && seasonOk;
   const {start}=psWeekRange();
   const toolbar=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+      ${['summer','winter'].map(x=>`<button class="${season===x?'primary-btn':'ghost-btn'}" data-ps-season="${x}">${PS_SEASON_LABEL[x]}</button>`).join('')}
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
       ${['E1','E2'].map(p=>`<button class="${phase===p?'primary-btn':'ghost-btn'}" data-ps-phase="${p}">${PS_PHASE_LABEL[p]}</button>`).join('')}
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
@@ -5886,38 +5941,47 @@ function renderPestSched(){
     </div>`;
   let body='';
   if(S.pestSchedView==='week'){
-    body=renderPestWeekTable(phase,isMgr);
+    body=renderPestWeekTable(phase,isMgr,season);
   } else {
     const chips=PS_DAYS.map((nm,i)=>{ const ds=addDaysStr(start,i); const sel=ds===date; const isToday=ds===S.today;
       return `<button class="${sel?'primary-btn':'ghost-btn'}" style="padding:6px 10px;font-size:12px;${isToday&&!sel?'border-color:var(--mint);':''}" data-ps-date="${ds}">${nm}${isToday?' •':''}</button>`; }).join('');
-    const all=['morning','evening'].flatMap(sh=>psRowsFor(phase,wd,sh));
+    const all=['morning','evening'].flatMap(sh=>psRowsFor(phase,wd,sh,season));
     const doneN=all.filter(r=>psIsDone(r.id,date)).length;
     const nowMin=psNowMinutes();
     body=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${chips}</div>
+      ${seasonOk?'':`<div style="background:var(--amber-light);color:var(--amber);border-radius:9px;padding:8px 12px;font-size:12.5px;margin-bottom:10px;">دي مش خطة الموسم الحالي لليوم ده — للعرض بس.</div>`}
       <div class="stat-row"><div class="stat mint"><div class="num">${doneN}/${all.length}</div><div class="lbl">${PS_DAYS[wd]} ${esc(date)} — اتنفّذ</div></div></div>
       ${['morning','evening'].map(sh=>{
-        const rows=psRowsFor(phase,wd,sh); const d=rows.filter(r=>psIsDone(r.id,date)).length;
+        const rows=psRowsFor(phase,wd,sh,season); const d=rows.filter(r=>psIsDone(r.id,date)).length;
         return `<div class="card" style="margin-bottom:12px;border-right:5px solid ${PS_COLORS[wd]};">
           <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><b>${PS_SHIFT_LABEL[sh]}</b><span style="font-size:12.5px;color:var(--text-dim);">${d}/${rows.length}</span></div>
-          ${rows.length? rows.map(r=>{ const dn=psIsDone(r.id,date); const live=(date===S.today && psMin(r.start_time)<=nowMin && nowMin<psMin(r.end_time) && !dn);
-            return `<div style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px dashed var(--line);${dn?'opacity:.85;':''}">
-              ${canTick?`<button class="ghost-btn" style="min-width:40px;padding:6px 0;" data-ps-tick="${r.id}">${dn?'✅':'⬜'}</button>`:`<span style="min-width:40px;text-align:center;">${dn?'✅':'⬜'}</span>`}
+          ${rows.length? rows.map(r=>{ const rec=psRec(r.id,date); const dn=(rec&&rec.status!=='not_done')?rec:null; const nd=(rec&&rec.status==='not_done')?rec:null; const st=psRowState(r,date);
+            const live=(st==='open' && !rec && seasonOk);
+            const frozen=!rec && st!=='open' && !isMgr;
+            const stateTxt= dn?`· ✅ ${esc(cleanStored(dn.done_by_name))} ${esc(wasteTime(dn.done_at))}` : nd?`· 🚫 تعذّر التنفيذ` : st==='open'?` · <b style="color:var(--mint);">دلوقتي ${esc(psLeftTxt(r))}</b>` : st==='before'?' · 🔒 لسه ما بدأش' : ' · ⛔ اتقفل';
+            const btn = canTick ? (nd? `<button class="ghost-btn" style="min-width:40px;padding:6px 0;" data-ps-undo="${r.id}" title="تراجع">🚫</button>`
+                 : `<button class="ghost-btn" style="min-width:40px;padding:6px 0;${frozen?'opacity:.45;':''}" ${frozen?'disabled':''} data-ps-tick="${r.id}">${dn?'✅':(frozen?'🔒':'⬜')}</button>`)
+                 : `<span style="min-width:40px;text-align:center;">${dn?'✅':nd?'🚫':'⬜'}</span>`;
+            return `<div style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px dashed var(--line);${(dn||frozen)?'opacity:.85;':''}">
+              ${btn}
               <div style="flex:1;"><div style="font-size:13.5px;font-weight:700;line-height:1.7;">${esc(r.task)}</div>
-                <div style="font-size:12px;color:var(--text-dim);">${esc(fmt12(r.start_time,'-'))} – ${esc(fmt12(r.end_time,'-'))}${live?' <b style="color:var(--mint);">· دلوقتي</b>':''}${dn?` · ✅ ${esc(cleanStored(dn.done_by_name))} ${esc(wasteTime(dn.done_at))}`:''}</div></div>
+                <div style="font-size:12px;color:var(--text-dim);">${esc(fmt12(r.start_time,'-'))} – ${esc(fmt12(r.end_time,'-'))}${stateTxt}</div>
+                ${nd?`<div style="font-size:12.5px;margin-top:4px;color:var(--coral);line-height:1.7;">السبب: ${esc(nd.note||'-')} <span style="color:var(--text-dim);">— ${esc(cleanStored(nd.done_by_name))} ${esc(wasteTime(nd.done_at))}</span>${nd.has_photo?` <button class="ghost-btn" style="padding:2px 8px;font-size:12px;" data-ps-photo="${r.id}|${date}">🖼️ الصورة</button>`:''}</div>`:''}
+                ${(canTick && !rec && st==='open')?`<button class="ghost-btn" style="margin-top:6px;padding:4px 10px;font-size:12px;" data-ps-cant="${r.id}">🚫 مقدرش أنفّذ (سبب + صورة)</button>`:''}</div>
               ${S.pestSchedEdit&&isMgr?`<div style="display:flex;gap:4px;"><button class="ghost-btn" data-ps-edit="${r.id}">✏️</button><button class="ghost-btn danger" data-ps-del="${r.id}">${ICON.trash(14)}</button></div>`:''}
             </div>`; }).join('') : '<div style="font-size:12.5px;color:var(--text-dim);margin-top:8px;">مفيش بنود في الشيفت ده.</div>'}
           ${S.pestSchedEdit&&isMgr?`<button class="ghost-btn" style="margin-top:8px;" data-ps-add="${sh}|${wd}">➕ إضافة بند</button>`:''}
         </div>`; }).join('')}`;
   }
-  return title+`<div class="card" style="margin-bottom:14px;"><p style="font-size:12px;color:var(--text-dim);margin:0 0 10px;line-height:1.8;">جدول أسبوعي بيتكرر كل أسبوع، منفصل تمامًا عن المهام المجدولة.</p>${toolbar}${body}</div>`;
+  return renderPestTechCard()+title+`<div class="card" style="margin-bottom:14px;"><p style="font-size:12px;color:var(--text-dim);margin:0 0 10px;line-height:1.8;">جدول أسبوعي بيتكرر كل أسبوع، منفصل تمامًا عن المهام المجدولة. كل بند بيفتح في ميعاده وبيتقفل عند نهايته، وبيجيلك تنبيه قبل القفل بـ 10 دقايق.</p>${toolbar}${body}</div>`;
 }
-function renderPestWeekTable(phase,isMgr){
+function renderPestWeekTable(phase,isMgr,season){
   const th='border:1px solid #999;padding:5px 7px;background:#eef3ec;font-size:12px;';
   const td='border:1px solid #999;padding:5px 7px;font-size:12px;vertical-align:top;';
   let html=`<div style="overflow-x:auto;"><table style="border-collapse:collapse;width:100%;min-width:640px;direction:rtl;text-align:right;"><thead><tr>
     <th style="${th}">اليوم</th><th style="${th}">الوقت</th><th style="${th}">${PS_SHIFT_LABEL.morning}</th><th style="${th}">الوقت</th><th style="${th}">${PS_SHIFT_LABEL.evening}</th></tr></thead><tbody>`;
   PS_DAYS.forEach((nm,wd)=>{
-    const m=psRowsFor(phase,wd,'morning'), e=psRowsFor(phase,wd,'evening'); const n=Math.max(m.length,e.length,1);
+    const m=psRowsFor(phase,wd,'morning',season), e=psRowsFor(phase,wd,'evening',season); const n=Math.max(m.length,e.length,1);
     for(let i=0;i<n;i++){
       const bg=`background:${PS_COLORS[wd]};color:${[2,5].includes(wd)?'#000':(wd===3||wd===4||wd===6?'#fff':'#000')};`;
       const mr=m[i], er=e[i];
@@ -5928,9 +5992,33 @@ function renderPestWeekTable(phase,isMgr){
   });
   return html+'</tbody></table></div>';
 }
+function renderPsNotModal(){
+  const m=S.modal;
+  return modalWrap('تعذّر تنفيذ البند', `
+    <p style="font-size:13px;line-height:1.8;margin:0 0 10px;"><b>${esc(m.task)}</b></p>
+    <div class="form-row"><label>السبب (إلزامي)</label><textarea id="psn-note" rows="3" placeholder="اكتب سبب عدم التنفيذ">${esc(m.note||'')}</textarea></div>
+    <div class="form-row"><label>صورة (اختياري)</label>
+      <label class="ghost-btn file-btn" style="display:block;text-align:center;">${ICON.camera()} ${m.photo?'تغيير الصورة':'إضافة صورة'}<input type="file" accept="image/*" capture="environment" id="psn-photo"></label>
+      ${m.photo?`<img src="${m.photo}" style="width:90px;height:90px;object-fit:cover;border-radius:8px;margin-top:6px;">`:''}</div>
+    <button class="primary-btn" style="width:100%;justify-content:center;" id="psn-go">${ICON.check(14)} تسجيل تعذّر التنفيذ</button>`);
+}
+function bindPsNot(){
+  const go=document.getElementById('psn-go'); if(!go) return; const m=S.modal;
+  const ph=document.getElementById('psn-photo'); if(ph) ph.onchange=async()=>{ const f=ph.files&&ph.files[0]; if(!f) return; const d=await compressImage(f,1000,0.6); if(d){ m.note=document.getElementById('psn-note').value; m.photo=d; render(); } };
+  go.onclick=async()=>{
+    const note=document.getElementById('psn-note').value.trim(); if(!note){ toast('اكتب السبب',false); return; }
+    go.disabled=true;
+    const rec={ row_id:m.rowId, date:m.date, done_by:S.session.user.id, done_by_name:myName(), status:'not_done', note, photo:m.photo||null };
+    let {error}=await sb.from('pest_schedule_done').insert([rec]);
+    if(error && error.code==='23505') error={ message:'البند اتسجّل قبل كده' };
+    if(error){ toast('حصل خطأ: '+error.message+' — لو الرسالة عن عمود ناقص شغّل update_v56',false); go.disabled=false; return; }
+    S.modal=null; await loadPestSched(); render(); toast('تم تسجيل السبب',true);
+  };
+}
 function renderPsRowModal(){
   const d=S.psDraft; if(!d) return '';
   return modalWrap(d.id?'تعديل بند':'إضافة بند', `
+    <div class="form-row"><label>الموسم</label><select id="ps-season">${['summer','winter'].map(x=>`<option value="${x}" ${(d.season||'summer')===x?'selected':''}>${PS_SEASON_LABEL[x]}</option>`).join('')}</select></div>
     <div class="form-row"><label>المرحلة</label><select id="ps-phase">${['E1','E2'].map(p=>`<option value="${p}" ${d.phase===p?'selected':''}>${PS_PHASE_LABEL[p]}</option>`).join('')}</select></div>
     <div class="form-row"><label>اليوم</label><select id="ps-wd">${PS_DAYS.map((n,i)=>`<option value="${i}" ${d.weekday===i?'selected':''}>${n}</option>`).join('')}</select></div>
     <div class="form-row"><label>الشيفت</label><select id="ps-shift">${['morning','evening'].map(s=>`<option value="${s}" ${d.shift===s?'selected':''}>${PS_SHIFT_LABEL[s]}</option>`).join('')}</select></div>
@@ -5942,10 +6030,10 @@ async function savePsRow(){
   const g=id=>document.getElementById(id).value;
   const d=S.psDraft; const task=g('ps-task').trim(), st=g('ps-start'), en=g('ps-end');
   if(!task||!st||!en){ toast('اكتب البرنامج والوقت',false); return; }
-  const rec={ phase:g('ps-phase'), weekday:parseInt(g('ps-wd'),10), shift:g('ps-shift'), start_time:st, end_time:en, task };
+  const rec={ season:g('ps-season'), phase:g('ps-phase'), weekday:parseInt(g('ps-wd'),10), shift:g('ps-shift'), start_time:st, end_time:en, task };
   let error;
   if(d.id){ ({error}=await sb.from('pest_schedule_rows').update(rec).eq('id',d.id)); }
-  else { const pos=(S.pestSched||[]).filter(r=>r.phase===rec.phase&&r.weekday===rec.weekday&&r.shift===rec.shift).length; ({error}=await sb.from('pest_schedule_rows').insert([Object.assign({ id:uid('ps'), position:pos }, rec)])); }
+  else { const pos=(S.pestSched||[]).filter(r=>r.phase===rec.phase&&r.weekday===rec.weekday&&r.shift===rec.shift&&(r.season||'summer')===rec.season).length; ({error}=await sb.from('pest_schedule_rows').insert([Object.assign({ id:uid('ps'), position:pos }, rec)])); }
   if(error){ toast('حصل خطأ: '+error.message,false); return; }
   S.modal=null; S.psDraft=null; await loadPestSched(); render(); toast('تم الحفظ',true);
 }
@@ -5956,7 +6044,9 @@ async function psToggle(rowId){
   try{ await psToggle2(rowId,date); } finally{ setTimeout(()=>_psBusy.delete(bk),600); }
 }
 async function psToggle2(rowId,date){
-  const ex=psIsDone(rowId,date);
+  const row=(S.pestSched||[]).find(x=>x.id===rowId); const isMgr=canOverrideClosed();
+  const ex=psRec(rowId,date);
+  if(row && !isMgr && psRowState(row,date)!=='open'){ toast(ex?'⛔ البند اتقفل — مفيش تراجع بعد الميعاد':'⛔ البند ده برا ميعاده — بيتسجّل في وقته بس',false); return; }
   let error;
   if(ex){ ({error}=await sb.from('pest_schedule_done').delete().eq('row_id',rowId).eq('date',date)); }
   else {
@@ -5981,9 +6071,14 @@ function bindPestSched(){
   document.querySelectorAll('[data-ps-view]').forEach(b=>b.onclick=()=>{ S.pestSchedView=b.dataset.psView; render(); });
   document.querySelectorAll('[data-ps-date]').forEach(b=>b.onclick=()=>{ S.pestSchedDate=b.dataset.psDate; render(); });
   document.querySelectorAll('[data-ps-tick]').forEach(b=>b.onclick=()=>psToggle(b.dataset.psTick));
+  document.querySelectorAll('[data-ps-season]').forEach(b=>b.onclick=()=>{ S.pestSchedSeason=b.dataset.psSeason; render(); });
+  document.querySelectorAll('[data-ps-cant]').forEach(b=>b.onclick=()=>{ const r=(S.pestSched||[]).find(x=>x.id===b.dataset.psCant); if(!r) return; S.modal={ type:'psNot', rowId:r.id, date:S.pestSchedDate||S.today, task:r.task, note:'', photo:null }; render(); });
+  document.querySelectorAll('[data-ps-undo]').forEach(b=>b.onclick=async()=>{ if(!confirm('تلغي "تعذّر التنفيذ" للبند ده؟')) return; const date=S.pestSchedDate||S.today; const {error}=await sb.from('pest_schedule_done').delete().eq('row_id',b.dataset.psUndo).eq('date',date); if(error){ toast('حصل خطأ: '+error.message,false); return; } await loadPestSched(); render(); });
+  document.querySelectorAll('[data-ps-photo]').forEach(b=>b.onclick=async()=>{ const [rid,dt]=b.dataset.psPhoto.split('|'); b.disabled=true; const {data,error}=await sb.from('pest_schedule_done').select('photo').eq('row_id',rid).eq('date',dt).maybeSingle(); b.disabled=false; if(error||!data||!data.photo){ toast('تعذّر تحميل الصورة',false); return; } S.modal={ type:'psPhoto', src:data.photo }; render(); });
+  document.querySelectorAll('[data-ptc-save]').forEach(b=>b.onclick=async()=>{ const sh=b.dataset.ptcSave; const v=parseInt(document.getElementById('ptc-'+sh).value,10); if(!(v>=0)){ toast('اكتب العدد',false); return; } b.disabled=true; const rec={ date:S.today, shift:sh, count:v, updated_by:S.session.user.id, updated_by_name:myName(), updated_at:new Date().toISOString() }; const {error}=await sb.from('pest_tech_counts').upsert([rec],{ onConflict:'date,shift' }); b.disabled=false; if(error){ toast('حصل خطأ: '+error.message+' — شغّل update_v56',false); return; } await loadPestTech(); render(); toast('تم حفظ عدد الفنيين',true); });
   const et=document.getElementById('ps-edit-toggle'); if(et) et.onclick=()=>{ S.pestSchedEdit=!S.pestSchedEdit; if(S.pestSchedEdit) S.pestSchedView='day'; render(); };
   document.querySelectorAll('[data-ps-edit]').forEach(b=>b.onclick=()=>{ const r=(S.pestSched||[]).find(x=>x.id===b.dataset.psEdit); if(!r) return; S.psDraft=Object.assign({},r); S.modal={type:'psRow'}; render(); });
-  document.querySelectorAll('[data-ps-add]').forEach(b=>b.onclick=()=>{ const [sh,wd]=b.dataset.psAdd.split('|'); S.psDraft={ id:null, phase:S.pestSchedPhase, weekday:parseInt(wd,10), shift:sh, start_time:'', end_time:'', task:'' }; S.modal={type:'psRow'}; render(); });
+  document.querySelectorAll('[data-ps-add]').forEach(b=>b.onclick=()=>{ const [sh,wd]=b.dataset.psAdd.split('|'); S.psDraft={ id:null, season:(S.pestSchedSeason||psSeasonOf(S.pestSchedDate||S.today)), phase:S.pestSchedPhase, weekday:parseInt(wd,10), shift:sh, start_time:'', end_time:'', task:'' }; S.modal={type:'psRow'}; render(); });
   document.querySelectorAll('[data-ps-del]').forEach(b=>b.onclick=async ()=>{
     if(!confirm('تحذف البند ده من الجدول؟')) return;
     const {error}=await sb.from('pest_schedule_rows').delete().eq('id',b.dataset.psDel);
@@ -7008,6 +7103,8 @@ function renderModal(){
   if(m.type==='violForm') return renderViolForm();
   if(m.type==='mpSettings') return renderMpSettingsModal();
   if(m.type==='psRow') return renderPsRowModal();
+  if(m.type==='psNot') return renderPsNotModal();
+  if(m.type==='psPhoto') return modalWrap('صورة', `<img src="${m.src}" style="width:100%;border-radius:10px;">`);
   if(m.type==='wasteReport') return renderWasteReportModal();
   if(m.type==='dailyReportView') return modalWrap(m.title||'التقرير', `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><button class="primary-btn" id="dr-modal-mail">📧 افتح الإيميل مع التقرير مرفق</button><button class="ghost-btn" id="dr-modal-print">🖨 طباعة / حفظ PDF</button></div><div style="overflow-x:auto;">${m.html}</div>`, 'full');
   if(m.type==='viewPhoto') return modalWrap(m.title||'الصورة', `<div style="text-align:center;">
@@ -7409,6 +7506,7 @@ function bindModalEvents(){
   bindCsat();
   bindClientEdit();
   bindOpmReject();
+  bindPsNot();
   const addKpiBtn=document.getElementById('add-kpi-btn');
   if(document.getElementById('kpi-auto-note')) bindKpiAuto(!!addKpiBtn);
   if(addKpiBtn) addKpiBtn.onclick=async ()=>{
