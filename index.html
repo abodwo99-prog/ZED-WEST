@@ -1037,7 +1037,8 @@ const DB_COLS={
 const DB_COLS_FALLBACK={ paid_service_orders:'id,order_type,scheduled_date,scheduled_time,client_info,status,assigned_supervisor_id,opm_notes,created_by,assigned_by,created_at,updated_at,unit_code,postpone_reason,price,payment_status,approval_status,extra_reason,approved_by,approved_at,cancel_reason,has_pay_photo' };
 async function dbSelect(table, filters){
   const run=cols=>{ let q = sb.from(table).select(cols); if(filters) Object.keys(filters).forEach(k=>{ q = q.eq(k, filters[k]); }); return q; };
-  let {data,error} = await run(DB_COLS[table]||'*');
+  let cols0=DB_COLS[table]||'*'; if(table==='pest_control_requests' && S.profile && S.profile.role==='pest_sv') cols0=cols0.replace(/,(price|payment_status|has_pay_photo)\b/g,'');   // مشرف المكافحة ما يشوفش الأسعار
+  let {data,error} = await run(cols0);
   if(error && DB_COLS_FALLBACK[table] && /csat_|column/i.test(error.message||'')){ ({data,error} = await run(DB_COLS_FALLBACK[table])); }   // لو SQL الـ CSAT لسه ما اتشغلش
   if(error){ console.error(table, error); if(error.code!=='ZW_OFFLINE') toast('تعذّر تحديث بيانات "'+table+'" — '+error.message, false); return null; }
   return data||[];
@@ -3723,20 +3724,21 @@ function renderPestOld(){
   const role=S.profile.role;
   const canCreate = role==='admin'||role==='opm'||role==='fm_dispatcher';
   const canDel = role==='admin'||role==='opm';
+  const noMoney = role==='pest_sv';
   const list = S.pest.filter(p=>!S.unitQ||fmUnitMatch(p.unit_code)).sort((a,b)=> a.scheduled_date < b.scheduled_date ? 1 : -1);
   return `
   <div class="toolbar">${canCreate?`<button class="primary-btn" id="pest-add">${ICON.plus()} طلب جديد</button>`:''}</div>
-  <div class="tbl-wrap"><table><thead><tr><th>كود الوحدة</th><th>نوع الخدمة</th><th>السعر</th><th>الدفع</th><th>التاريخ</th><th>الميعاد</th><th>الحالة</th><th></th></tr></thead><tbody>
+  <div class="tbl-wrap"><table><thead><tr><th>كود الوحدة</th><th>نوع الخدمة</th>${noMoney?'':'<th>السعر</th><th>الدفع</th>'}<th>التاريخ</th><th>الميعاد</th><th>الحالة</th><th></th></tr></thead><tbody>
   ${list.length? list.map(p=>{
     const canChangeStatus = role==='admin'||role==='opm'||role==='pest_sv';
     const canManage = role==='admin'||role==='opm';
     return `<tr>
       <td>${esc(p.unit_code)}</td><td>${PEST_TYPE_LABEL[p.service_type]||p.service_type}</td>
-      <td>${p.price!=null? (+p.price).toLocaleString('en-US')+' ج.م' : (p.service_type==='specialized_spray'?'بعد المعاينة':'-')}</td>
+      ${noMoney?'':`<td>${p.price!=null? (+p.price).toLocaleString('en-US')+' ج.م' : (p.service_type==='specialized_spray'?'بعد المعاينة':'-')}</td>
       <td>${canManage? `<select data-pest-payment="${p.id}">
         <option value="unpaid" ${p.payment_status!=='paid'?'selected':''}>غير مدفوع</option>
         <option value="paid" ${p.payment_status==='paid'?'selected':''}>مدفوع</option>
-      </select>${p.has_pay_photo?`<div><button class="ghost-btn" style="margin-top:4px;padding:3px 8px;font-size:11px;" data-view-photo="pest|${p.id}">🧾 إثبات الدفع</button></div>`:''}` : (PAYMENT_STATUS_LABEL[p.payment_status]||'غير مدفوع')}</td>
+      </select>${p.has_pay_photo?`<div><button class="ghost-btn" style="margin-top:4px;padding:3px 8px;font-size:11px;" data-view-photo="pest|${p.id}">🧾 إثبات الدفع</button></div>`:''}` : (PAYMENT_STATUS_LABEL[p.payment_status]||'غير مدفوع')}</td>`}
       <td>${p.scheduled_date}</td><td>${fmt12(p.scheduled_time,'-')}</td>
       <td>${canChangeStatus? `<select data-pest-status="${p.id}">
         <option value="scheduled" ${p.status==='scheduled'?'selected':''}>مجدولة</option>
@@ -3745,7 +3747,7 @@ function renderPestOld(){
       </select>`:statusBadge(p.status)}</td>
       <td>${canCreate?`<button class="ghost-btn" data-pest-edit="${p.id}">تعديل</button> `:''}${canDel?`<button class="ghost-btn danger" data-pest-del="${p.id}">${ICON.trash(12)}</button>`:''}</td>
     </tr>`;
-  }).join(''): `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-dim);">لا توجد طلبات</td></tr>`}
+  }).join(''): `<tr><td colspan="${noMoney?6:8}" style="text-align:center;padding:24px;color:var(--text-dim);">لا توجد طلبات</td></tr>`}
   </tbody></table></div>`;
 }
 function bindPestOld(){
