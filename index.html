@@ -3335,6 +3335,12 @@ function renderSideSvcForSupervisor(){
 }
 
 const DELIV_RECENT_DAYS=60;   // التحميل العادي: آخر 60 يوم + كل المستقبل (الأقدم بيتحمّل للتقارير عند الطلب)
+async function loadDeliveriesRows(){
+  try{
+    const from=taskDateAgo(DELIV_RECENT_DAYS);
+    return await fmAllRows(()=>sb.from('delivery_units').select('*').gte('date',from).order('date',{ascending:true}).order('id',{ascending:true}));
+  }catch(e){ console.warn('loadDeliveriesRows',e&&e.message); return await dbSelect('delivery_units'); }
+}
 async function loadDeliveries(){
   try{
     const from=taskDateAgo(DELIV_RECENT_DAYS);
@@ -8005,7 +8011,7 @@ async function loadRoleData(){
   const jobs = { users: dbSelect('profiles') };
   if(distRoles.includes(role)) jobs.sessions = dbSelect('distribution_sessions', { date: S.today });
   if(distRoles.includes(role) || role==='supervisor' || role==='fm_dispatcher') jobs.presence = dbSelect('daily_presence', { date: S.today });
-  if(role==='fm_dispatcher'){ jobs.deliveries = dbSelect('delivery_units'); jobs.unitNotes = dbSelect('unit_notes'); }
+  if(role==='fm_dispatcher'){ jobs.deliveries = loadDeliveriesRows(); jobs.unitNotes = dbSelect('unit_notes'); }
   if(isMgmt || role==='fm_dispatcher'){
     jobs.orders = dbSelect('paid_service_orders');
     jobs.pest = dbSelect('pest_control_requests');
@@ -8017,17 +8023,17 @@ async function loadRoleData(){
     jobs.pest = dbSelect('pest_control_requests');
     jobs.facade = dbSelect('facade_works');
     jobs.waste = dbSelect('waste_removal_jobs');
-    jobs.deliveries = dbSelect('delivery_units');
+    jobs.deliveries = loadDeliveriesRows();
     jobs.unitNotes = dbSelect('unit_notes');
     jobs.units = loadUnitsCached();
   }
   if(isHK){
     jobs.orders = dbSelect('paid_service_orders');
-    jobs.deliveries = dbSelect('delivery_units');
+    jobs.deliveries = loadDeliveriesRows();
     jobs.unitNotes = dbSelect('unit_notes');
     jobs.units = loadUnitsCached();
   }
-  if(isOpmSvR){ jobs.orders = dbSelect('paid_service_orders'); jobs.pest = dbSelect('pest_control_requests'); jobs.facade = dbSelect('facade_works'); jobs.deliveries = dbSelect('delivery_units'); jobs.unitNotes = dbSelect('unit_notes'); jobs.units = loadUnitsCached(); jobs.presence = dbSelect('daily_presence', { date: S.today }); }
+  if(isOpmSvR){ jobs.orders = dbSelect('paid_service_orders'); jobs.pest = dbSelect('pest_control_requests'); jobs.facade = dbSelect('facade_works'); jobs.deliveries = loadDeliveriesRows(); jobs.unitNotes = dbSelect('unit_notes'); jobs.units = loadUnitsCached(); jobs.presence = dbSelect('daily_presence', { date: S.today }); }
   if(role==='facade_sv'){ jobs.facade = dbSelect('facade_works'); jobs.orders = dbSelect('paid_service_orders'); }
   if(role==='pest_sv') jobs.pest = dbSelect('pest_control_requests');
   if(role==='waste_sv') jobs.waste = dbSelect('waste_removal_jobs');
