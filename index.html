@@ -1341,7 +1341,7 @@ async function loadLabor(){ const r=await dbSelectQuiet('hk_labor_distribution',
 const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', rfp:'list', adminpanel:'users' };
 
 /* ===== Admin Panel (admin / OPM): sub-screens grouped under one tab ===== */
-const AP_SUBS=[['zones','الزونات'],['tasks','المهمات المجدولة'],['users','المستخدمون'],['reports','التقارير'],['logs','سجل النشاط'],['myname','بياناتي']];
+const AP_SUBS=[['reports','التقارير'],['zones','الزونات'],['tasks','المهمات المجدولة'],['users','المستخدمون'],['logs','سجل النشاط'],['myname','بياناتي']];
 function isApStaff(role){ return role==='admin'||role==='opm'; }
 function isApSub(tab){ return AP_SUBS.some(s=>s[0]===tab); }
 function navOn(id){ return S.tab===id || (id==='adminpanel' && isApStaff(S.profile&&S.profile.role) && isApSub(S.tab)); }
@@ -2321,7 +2321,7 @@ function renderTopbar(){
   return `<div class="topbar" style="position:relative;">
     <button id="menu-btn" class="tb-menu" title="القائمة">${menuIcon(20)}</button>
     <div class="brand">
-      <img src="logo-light.png" alt="logo" style="height:34px;">
+      <img src="${ASSET_ZED}" alt="ZED El Sheikh Zayed" style="height:34px;width:auto;border-radius:4px;">
       <div class="brand-text"><div class="t1">ORA SOFT SERVICES</div><div class="t2">Operations</div></div>
     </div>
     <div class="tb-date" style="font-size:12px;color:#BCD6F4;">${ICON.clock(13)} ${fmtDate(S.today)}</div>
