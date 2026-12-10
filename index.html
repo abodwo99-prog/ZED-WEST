@@ -3612,7 +3612,19 @@ function bindOrders(){
     if(await dbUpdate('paid_service_orders', b.dataset.ordReject, { approval_status:'rejected', approved_by:S.session.user.id, approved_at:new Date().toISOString() })){ await loadOrders(); render(); toast('تم رفض الطلب',true); } else b.disabled=false;
   });
 }
-async function loadOrders(){ S.orders = (await dbSelect('paid_service_orders')) ?? S.orders; }
+async function loadOrdersRows(){
+  const q=cols=>fmAllRows(()=>sb.from('paid_service_orders').select(cols).order('scheduled_date',{ascending:false}).order('id',{ascending:true}));
+  try{ return await q(DB_COLS.paid_service_orders); }catch(e){}
+  try{ return await q(DB_COLS_FALLBACK.paid_service_orders); }catch(e){}
+  return await dbSelect('paid_service_orders');
+}
+async function loadOrders(){
+  // تحميل على صفحات (حد 1000 صف في Supabase كان بيخبّي أوردرات)
+  const q=cols=>fmAllRows(()=>sb.from('paid_service_orders').select(cols).order('scheduled_date',{ascending:false}).order('id',{ascending:true}));
+  try{ S.orders=await q(DB_COLS.paid_service_orders); return; }catch(e){ console.warn('loadOrders',e&&e.message); }
+  try{ S.orders=await q(DB_COLS_FALLBACK.paid_service_orders); return; }catch(e){ console.warn('loadOrders fb',e&&e.message); }
+  S.orders = (await dbSelect('paid_service_orders')) ?? S.orders;
+}
 async function loadUnits(){ S.units = (await dbSelect('units_master')) ?? S.units; }
 const ORDER_TYPE_LABEL = { soft_cleaning:'Soft Cleaning', deep_cleaning:'Deep Cleaning', facade_cleaning:'Early Façade Cleaning' };
 const PAYMENT_STATUS_LABEL = { paid:'مدفوع', unpaid:'غير مدفوع' };
@@ -6668,13 +6680,16 @@ function bindReportsMain(){
   const cpdf=document.getElementById('csat-pdf'); if(cpdf) cpdf.onclick=csatExportPdf;
   Promise.all([ ensureTaskHistory(S.reportFrom), ensureDeliveryHistory(S.reportFrom) ]).then(r=>{ if(r[0]||r[1]) render(); });   // الافتراضي آخر 30 يوم → بيجيب المهمات الأقدم من 14 يوم مرة واحدة
   document.getElementById('rp-go').onclick=()=>{
-    S.reportFrom=document.getElementById('rp-from').value;
-    S.reportTo=document.getElementById('rp-to').value;
+    let f=document.getElementById('rp-from').value, t=document.getElementById('rp-to').value;
+    if(f&&t&&f>t){ const x=f; f=t; t=x; }          // لو التاريخين متعكسين بنبدّلهم
+    if(f) S.reportFrom=f; if(t) S.reportTo=t;
     S.reportType=document.getElementById('rp-type').value;
     Promise.all([ ensureTaskHistory(S.reportFrom), ensureDeliveryHistory(S.reportFrom) ]).then(()=>render());
   };
   document.getElementById('rp-export').onclick=exportReportExcel;
-  ['rp-from','rp-to','rp-type'].forEach(id=>{ const el=document.getElementById(id); if(el) el.onchange=()=>document.getElementById('rp-go').click(); });
+  // التاريخ: ما نعيدش الرسم مع كل تغيير (كان بيضيّع اختيار اليوم/الشهر) — ننتظر ثانية ونصف بعد آخر تغيير أو الضغط على "تحديث"
+  { const sel=document.getElementById('rp-type'); if(sel) sel.onchange=()=>document.getElementById('rp-go').click();
+    ['rp-from','rp-to'].forEach(id=>{ const el=document.getElementById(id); if(!el) return; el.onchange=()=>{ clearTimeout(window._rpT); window._rpT=setTimeout(()=>{ const b=document.getElementById('rp-go'); if(b) b.click(); },1500); }; }); }
 }
 async function exportReportExcel(){
   if(typeof XLSX==='undefined'){ toast('مكتبة Excel لم تُحمّل', false); return; }
@@ -8013,13 +8028,13 @@ async function loadRoleData(){
   if(distRoles.includes(role) || role==='supervisor' || role==='fm_dispatcher') jobs.presence = dbSelect('daily_presence', { date: S.today });
   if(role==='fm_dispatcher'){ jobs.deliveries = loadDeliveriesRows(); jobs.unitNotes = dbSelect('unit_notes'); }
   if(isMgmt || role==='fm_dispatcher'){
-    jobs.orders = dbSelect('paid_service_orders');
+    jobs.orders = loadOrdersRows();
     jobs.pest = dbSelect('pest_control_requests');
     jobs.units = loadUnitsCached();
   }
   if(wantsOpsData){
     jobs.sideSvc = sideSvcFetch();
-    jobs.orders = dbSelect('paid_service_orders');
+    jobs.orders = loadOrdersRows();
     jobs.pest = dbSelect('pest_control_requests');
     jobs.facade = dbSelect('facade_works');
     jobs.waste = dbSelect('waste_removal_jobs');
@@ -8028,13 +8043,13 @@ async function loadRoleData(){
     jobs.units = loadUnitsCached();
   }
   if(isHK){
-    jobs.orders = dbSelect('paid_service_orders');
+    jobs.orders = loadOrdersRows();
     jobs.deliveries = loadDeliveriesRows();
     jobs.unitNotes = dbSelect('unit_notes');
     jobs.units = loadUnitsCached();
   }
-  if(isOpmSvR){ jobs.orders = dbSelect('paid_service_orders'); jobs.pest = dbSelect('pest_control_requests'); jobs.facade = dbSelect('facade_works'); jobs.deliveries = loadDeliveriesRows(); jobs.unitNotes = dbSelect('unit_notes'); jobs.units = loadUnitsCached(); jobs.presence = dbSelect('daily_presence', { date: S.today }); }
-  if(role==='facade_sv'){ jobs.facade = dbSelect('facade_works'); jobs.orders = dbSelect('paid_service_orders'); }
+  if(isOpmSvR){ jobs.orders = loadOrdersRows(); jobs.pest = dbSelect('pest_control_requests'); jobs.facade = dbSelect('facade_works'); jobs.deliveries = loadDeliveriesRows(); jobs.unitNotes = dbSelect('unit_notes'); jobs.units = loadUnitsCached(); jobs.presence = dbSelect('daily_presence', { date: S.today }); }
+  if(role==='facade_sv'){ jobs.facade = dbSelect('facade_works'); jobs.orders = loadOrdersRows(); }
   if(role==='pest_sv') jobs.pest = dbSelect('pest_control_requests');
   if(role==='waste_sv') jobs.waste = dbSelect('waste_removal_jobs');
   if(isMgmt || role==='fm_dispatcher') jobs.complaints = dbSelect('complaints');
