@@ -4553,7 +4553,7 @@ function renderEoyModal(){
       </tbody></table></div>
       <div style="font-weight:800;margin:10px 0;">الإجمالي (${on.length} فاتورة): ${tot.toLocaleString()} ج.م</div>`
       :'<p style="font-size:13px;color:var(--text-dim);">مفيش فواتير غير مدفوعة لحد آخر السنة دي.</p>'}
-    <p style="font-size:12px;color:var(--text-dim);line-height:1.8;">الشيت بنفس شكل قالب الحسابات. المبلغ = الفاتورة بعد الخصم، وSalesforce/VAT/Cost Center/PR/PO/Budget Line/Expense type سيبتهم فاضيين تكملهم إنت.</p>
+    <p style="font-size:12px;color:var(--text-dim);line-height:1.8;">الشيت بنفس شكل قالب الحسابات. مبلغ الفاتورة (بعد الخصم) بيتقسم: 14% ضريبة في خانة VAT والباقي في Amount Before VAT، والتوتال = مجموعهم. Cost Center/PR/PO/Budget Line/Expense type سيبتهم فاضيين تكملهم إنت.</p>
     <button class="primary-btn" style="width:100%;justify-content:center;" id="eoy-export" ${on.length?'':'disabled'}>📊 تصدير Excel للحسابات</button>`, true);
 }
 function bindEoy(){
@@ -4574,7 +4574,7 @@ async function eoyExport(){
   hr.eachCell(c=>{ c.font={name:'Aptos Narrow',size:11,bold:true,color:{argb:'FFFFFFFF'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0070C0'}}; c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; c.border=bd; });
   const NF='#,##0.00_);[Red](#,##0.00)';
   rows.forEach((r,i)=>{
-    const n=i+2, row=ws.addRow([i+1,'Soft Services',r.vendor,r.project,'',r.invoice_no,'EGP','','','','',r.desc,r.net,'',{formula:`M${n}+N${n}`,result:r.net}]);
+    const n=i+2, bef=Math.round(r.net*0.86*100)/100, vat=Math.round((r.net-bef)*100)/100, row=ws.addRow([i+1,'Soft Services',r.vendor,r.project,'',r.invoice_no,'EGP','','','','',r.desc,bef,vat,{formula:`M${n}+N${n}`,result:Math.round((bef+vat)*100)/100}]);
     row.eachCell({includeEmpty:true},c=>{ c.font={name:'Aptos Narrow',size:11}; c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; c.border=bd; });
     [13,14,15].forEach(k=>{ row.getCell(k).numFmt=NF; });
   });
