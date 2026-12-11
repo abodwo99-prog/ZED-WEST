@@ -1338,21 +1338,22 @@ async function loadZoneData(){
 async function loadWorkerCounts(){ const r=await dbSelectQuiet('hk_worker_counts',{date:S.today}); if(r) S.workerCounts=r; }
 async function loadLabor(){ const r=await dbSelectQuiet('hk_labor_distribution',{date:S.today}); if(r) S.laborDist=r; }
 
-const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', rfp:'list', adminpanel:'users' };
+const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', rfp:'list', adminpanel:'users', vault:'lock' };
 
 /* ===== Admin Panel (admin / OPM): sub-screens grouped under one tab ===== */
 const AP_SUBS=[['reports','التقارير'],['zones','الزونات'],['tasks','المهمات المجدولة'],['users','المستخدمون'],['logs','سجل النشاط'],['myname','بياناتي']];
 function isApStaff(role){ return role==='admin'||role==='opm'; }
-function isApSub(tab){ return AP_SUBS.some(s=>s[0]===tab); }
+function isApSub(tab){ return AP_SUBS.some(s=>s[0]===tab) || tab==='vault'; }
+function apSubsFor(role){ return role==='admin'? AP_SUBS.concat([['vault','الخزنة']]) : AP_SUBS; }
 function navOn(id){ return S.tab===id || (id==='adminpanel' && isApStaff(S.profile&&S.profile.role) && isApSub(S.tab)); }
-function allowedTabIds(role){ const ids=tabsForRole(role).map(t=>t[0]); return isApStaff(role)? ids.concat(AP_SUBS.map(s=>s[0])) : ids; }
+function allowedTabIds(role){ const ids=tabsForRole(role).map(t=>t[0]); return isApStaff(role)? ids.concat(apSubsFor(role).map(s=>s[0])) : ids; }
 function renderAdminPanel(){
   return `<div class="card"><p style="font-size:13px;color:var(--text-dim);margin:0 0 12px;">لوحة الإدارة: كل أدوات الإعداد والمتابعة في مكان واحد.</p>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">${AP_SUBS.map(([id,label])=>`<button class="ghost-btn" data-tab="${id}" style="justify-content:center;padding:16px 10px;font-weight:800;">${ICON[TAB_ICON[id]]?ICON[TAB_ICON[id]](18):''} ${esc(label)}</button>`).join('')}</div></div>`;
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">${apSubsFor(S.profile&&S.profile.role).map(([id,label])=>`<button class="ghost-btn" data-tab="${id}" style="justify-content:center;padding:16px 10px;font-weight:800;">${ICON[TAB_ICON[id]]?ICON[TAB_ICON[id]](18):''} ${esc(label)}</button>`).join('')}</div></div>`;
 }
 function apSubnav(){
   if(!(S.profile && isApStaff(S.profile.role) && isApSub(S.tab))) return '';
-  return `<div class="pill-group" style="margin-bottom:14px;"><button class="pill" data-tab="adminpanel">‹ Admin Panel</button>${AP_SUBS.map(([id,label])=>`<button class="pill${S.tab===id?' active':''}" data-tab="${id}">${esc(label)}</button>`).join('')}</div>`;
+  return `<div class="pill-group" style="margin-bottom:14px;"><button class="pill" data-tab="adminpanel">‹ Admin Panel</button>${apSubsFor(S.profile.role).map(([id,label])=>`<button class="pill${S.tab===id?' active':''}" data-tab="${id}">${esc(label)}</button>`).join('')}</div>`;
 }
 
 /* ============================= ROLE → TABS ============================= */
@@ -2424,6 +2425,7 @@ function renderTabBodyInner(){
     case 'reports': return renderReports();
     case 'today': return renderSupervisorToday();
     case 'myname': return renderMyName();
+    case 'vault': return renderVault();
       default: return '';
   }
 }
@@ -2452,6 +2454,7 @@ function bindTabEvents(){
     case 'reports': bindReports(); break;
     case 'today': bindSupervisorToday(); break;
     case 'myname': bindMyName(); break;
+    case 'vault': bindVault(); break;
     }
   bindFmUnitBar();
   bindModalEvents();
@@ -6954,6 +6957,233 @@ function bindMyName(){
     await dbUpdate('profiles', S.session.user.id, {full_name:name});
     S.profile.full_name=name; render(); toast('تم الحفظ',true);
   };
+}
+
+/* ============================= الخزنة (Admin فقط) =============================
+   التشفير في المتصفح (PBKDF2 + AES-GCM). الباسورد الرئيسي عمره ما بيتخزن ولا بيتبعت؛
+   قاعدة البيانات مش بتشوف غير نص مشفّر، وRLS مقفول على الأدمن صاحب الصف. */
+const VAULT={ key:null, salt:null, data:null, loaded:false, hasBlob:false, last:0, shown:{}, q:'' };
+const VAULT_ITER=250000;
+function vaultIsAdmin(){ return !!(S.profile && S.profile.role==='admin'); }
+function vb64e(buf){ const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); }
+function vb64d(b){ const s=atob(b); const u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
+async function vDerive(pass, salt, iter, hash){
+  const base=await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:hash||'SHA-256'}, base, {name:'AES-GCM',length:256}, false, ['encrypt','decrypt']);
+}
+async function vEncrypt(){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv}, VAULT.key, new TextEncoder().encode(JSON.stringify(VAULT.data)));
+  return { v:1, it:VAULT_ITER, salt:vb64e(VAULT.salt), iv:vb64e(iv), ct:vb64e(ct) };
+}
+/* فك التشفير: لو الملف فيه it بنستخدمه، وإلا بنجرّب إعدادات شائعة */
+async function vDecryptBlob(blob, pass){
+  const salt=vb64d(blob.salt), iv=vb64d(blob.iv), ct=vb64d(blob.ct);
+  const iters=blob.it? [blob.it] : [250000,100000,200000,310000,600000,1000000,150000,500000,10000,1000];
+  const hashes=blob.h? [blob.h] : ['SHA-256','SHA-512'];
+  for(const h of hashes) for(const it of iters){
+    try{
+      const key=await vDerive(pass, salt, it, h);
+      const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv}, key, ct);
+      return { data:JSON.parse(new TextDecoder().decode(pt)), salt };
+    }catch(e){}
+  }
+  return null;
+}
+function vNormalize(p){
+  const asField=(k,v)=>({k:String(k), v:(v!==null&&typeof v==='object')?JSON.stringify(v):String(v==null?'':v), secret:/pass|pwd|secret|key|token|سر|باسورد/i.test(String(k))});
+  const toEntry=(o,fallbackName)=>{
+    if(o===null||typeof o!=='object') return {id:vUid(), name:fallbackName||'-', url:'', fields:[asField('value',o)]};
+    const nameKey=['name','title','project','label','اسم'].find(k=>typeof o[k]==='string' && o[k]);
+    const urlKey=['url','link','dashboard','dashboard_url'].find(k=>typeof o[k]==='string' && /^https?:/i.test(o[k]));
+    const skip=new Set([nameKey,urlKey,'id'].filter(Boolean));
+    return { id:vUid(), name:(nameKey?o[nameKey]:fallbackName)||'-', url:urlKey?o[urlKey]:'',
+      fields:Object.keys(o).filter(k=>!skip.has(k)).map(k=>asField(k,o[k])) };
+  };
+  let list=[];
+  if(Array.isArray(p)) list=p.map((o,i)=>toEntry(o,'#'+(i+1)));
+  else if(p && typeof p==='object'){
+    const arrKey=['entries','items','projects','accounts','data'].find(k=>Array.isArray(p[k]));
+    if(arrKey) list=p[arrKey].map((o,i)=>toEntry(o,'#'+(i+1)));
+    else list=Object.keys(p).map(k=>toEntry(p[k],k));
+  }
+  return list;
+}
+function vUid(){ return 'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+async function vaultLoad(){
+  const {data,error}=await sb.from('admin_vault').select('blob').eq('owner_id',S.session.user.id).maybeSingle();
+  if(error){ console.error('admin_vault',error); toast('مش قادر أحمّل الخزنة: '+error.message,false); }
+  VAULT.blob=data?data.blob:null; VAULT.hasBlob=!!data; VAULT.loaded=true;
+}
+async function vaultSave(){
+  const blob=await vEncrypt();
+  const {error}=await sb.from('admin_vault').upsert({owner_id:S.session.user.id, blob, updated_at:new Date().toISOString()});
+  if(error){ console.error('admin_vault',error); toast('فشل الحفظ: '+error.message,false); return false; }
+  VAULT.blob=blob; VAULT.hasBlob=true; return true;
+}
+function vaultLock(){ VAULT.key=null; VAULT.salt=null; VAULT.data=null; VAULT.shown={}; VAULT.q=''; }
+function vaultTouch(){ VAULT.last=Date.now(); }
+if(!window.__vaultTimer){ window.__vaultTimer=setInterval(()=>{
+  if(!VAULT.key) return;
+  const away = !S.profile || S.tab!=='vault' || (Date.now()-VAULT.last>5*60*1000);
+  if(away){ vaultLock(); if(S.tab==='vault') render(); }
+},15000); }
+
+function renderVault(){
+  if(!vaultIsAdmin()) return '';
+  if(!VAULT.loaded) return `<div class="card">جاري التحميل…</div>`;
+  if(!VAULT.key){
+    const first=!VAULT.hasBlob;
+    return `<div class="card" style="max-width:460px;">
+      <h3 style="margin-top:0;">${ICON.lock?ICON.lock(18):''} الخزنة</h3>
+      <p style="font-size:13px;color:var(--text-dim);">${first?'أول مرة: اختار باسورد رئيسي للخزنة. لو نسيته مفيش طريقة تسترجع بيها البيانات.':'اكتب الباسورد الرئيسي لفتح الخزنة.'}</p>
+      <div class="form-row"><label>الباسورد الرئيسي</label><input type="password" id="vt-pass" autocomplete="off"></div>
+      ${first?`<div class="form-row"><label>أكّد الباسورد</label><input type="password" id="vt-pass2" autocomplete="off"></div>`:''}
+      <button class="primary-btn" id="vt-open">${first?'إنشاء الخزنة':'فتح'}</button>
+      ${first?`<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px;"><div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">أو استيراد ملف نسخة احتياطية مشفّر (بنفس الباسورد اللي فوق):</div><button class="ghost-btn" id="vt-import-first">استيراد ملف</button></div>`:''}
+    </div>`;
+  }
+  const q=VAULT.q.trim().toLowerCase();
+  const es=(VAULT.data.entries||[]).filter(e=>!q||(e.name+' '+e.url+' '+e.fields.map(f=>f.k).join(' ')).toLowerCase().includes(q));
+  return `<div class="card">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
+      <h3 style="margin:0;flex:1;min-width:120px;">${ICON.lock?ICON.lock(18):''} الخزنة</h3>
+      <button class="primary-btn" id="vt-add">+ إضافة</button>
+      <button class="ghost-btn" id="vt-import">استيراد</button>
+      <button class="ghost-btn" id="vt-export">نسخة مشفّرة</button>
+      <button class="ghost-btn" id="vt-chpass">تغيير الباسورد</button>
+      <button class="ghost-btn" id="vt-lock">🔒 قفل</button>
+    </div>
+    <input id="vt-search" placeholder="بحث…" value="${esc(VAULT.q)}" style="width:100%;margin-bottom:12px;">
+    <div id="vt-list" style="display:grid;gap:10px;">${es.length?es.map(vEntryHtml).join(''):'<div style="color:var(--text-dim);font-size:13px;">مفيش بيانات. اضغط إضافة أو استيراد.</div>'}</div>
+  </div>`;
+}
+function vEntryHtml(e){
+  return `<div class="card" style="margin:0;padding:12px;" data-ve="${esc(e.id)}">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <b style="flex:1;min-width:100px;">${esc(e.name)}</b>
+      ${e.url?`<button class="primary-btn" data-vopen="${esc(e.id)}" style="padding:6px 12px;">فتح ↗</button>`:''}
+      <button class="ghost-btn" data-vedit="${esc(e.id)}" style="padding:6px 10px;">تعديل</button>
+    </div>
+    ${e.fields.map((f,i)=>{ const shown=!f.secret||VAULT.shown[e.id+':'+i];
+      return `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:13px;">
+        <span style="color:var(--text-dim);min-width:90px;">${esc(f.k)}</span>
+        <span style="flex:1;word-break:break-all;direction:ltr;text-align:left;">${shown?esc(f.v):'••••••••'}</span>
+        ${f.secret?`<button class="ghost-btn" data-vshow="${esc(e.id)}:${i}" style="padding:2px 8px;">👁</button>`:''}
+        <button class="ghost-btn" data-vcopy="${esc(e.id)}:${i}" style="padding:2px 8px;">نسخ</button></div>`; }).join('')}
+  </div>`;
+}
+function vFind(id){ return (VAULT.data.entries||[]).find(e=>e.id===id); }
+function vModal(html){
+  const d=document.createElement('div'); d.className='modal-bg'; d.id='vt-modal';
+  d.innerHTML=`<div class="modal wide" onclick="event.stopPropagation()"><div class="modal-body">${html}</div></div>`;
+  document.body.appendChild(d); d.onclick=()=>d.remove(); return d;
+}
+function vEntryForm(e){
+  const isNew=!e; e=e||{id:vUid(),name:'',url:'',fields:[{k:'Project ID',v:'',secret:false},{k:'Email',v:'',secret:false},{k:'Password',v:'',secret:true},{k:'DB Password',v:'',secret:true}]};
+  const row=f=>`<div class="vt-row" style="display:flex;gap:6px;margin-bottom:6px;"><input class="vt-k" placeholder="الاسم" value="${esc(f.k)}" style="flex:1;"><input class="vt-v" placeholder="القيمة" value="${esc(f.v)}" style="flex:2;direction:ltr;"><label style="font-size:11px;display:flex;align-items:center;gap:2px;"><input type="checkbox" class="vt-s"${f.secret?' checked':''}>سري</label><button class="ghost-btn vt-del" style="padding:2px 8px;">✕</button></div>`;
+  const m=vModal(`<h3 style="margin-top:0;">${isNew?'إضافة':'تعديل'}</h3>
+    <div class="form-row"><label>الاسم</label><input id="vf-name" value="${esc(e.name)}"></div>
+    <div class="form-row"><label>رابط الفتح (اختياري)</label><input id="vf-url" value="${esc(e.url)}" placeholder="https://supabase.com/dashboard/project/..." style="direction:ltr;"></div>
+    <div id="vf-rows">${e.fields.map(row).join('')}</div>
+    <button class="ghost-btn" id="vf-addrow">+ حقل</button>
+    <div style="display:flex;gap:8px;margin-top:14px;"><button class="primary-btn" id="vf-save">حفظ</button>${isNew?'':'<button class="ghost-btn" id="vf-del" style="color:#c0392b;">حذف</button>'}<button class="ghost-btn" id="vf-cancel">إلغاء</button></div>`);
+  const wire=()=>m.querySelectorAll('.vt-del').forEach(b=>b.onclick=()=>b.closest('.vt-row').remove());
+  wire();
+  m.querySelector('#vf-addrow').onclick=()=>{ m.querySelector('#vf-rows').insertAdjacentHTML('beforeend',row({k:'',v:'',secret:false})); wire(); };
+  m.querySelector('#vf-cancel').onclick=()=>m.remove();
+  m.querySelector('#vf-save').onclick=async ()=>{
+    const name=m.querySelector('#vf-name').value.trim(); if(!name){ toast('اكتب الاسم',false); return; }
+    let url=m.querySelector('#vf-url').value.trim(); if(url && !/^https?:\/\//i.test(url)){ toast('الرابط لازم يبدأ بـ https://',false); return; }
+    const fields=[...m.querySelectorAll('.vt-row')].map(r=>({k:r.querySelector('.vt-k').value.trim(), v:r.querySelector('.vt-v').value, secret:r.querySelector('.vt-s').checked})).filter(f=>f.k||f.v);
+    const ne={id:e.id,name,url,fields};
+    VAULT.data.entries=VAULT.data.entries||[];
+    const i=VAULT.data.entries.findIndex(x=>x.id===e.id); if(i>=0) VAULT.data.entries[i]=ne; else VAULT.data.entries.push(ne);
+    if(await vaultSave()){ m.remove(); render(); toast('تم الحفظ',true); }
+  };
+  const del=m.querySelector('#vf-del');
+  if(del) del.onclick=async ()=>{ if(!confirm('متأكد من الحذف؟')) return; VAULT.data.entries=VAULT.data.entries.filter(x=>x.id!==e.id); if(await vaultSave()){ m.remove(); render(); } };
+}
+function vPickFile(cb){ const i=document.createElement('input'); i.type='file'; i.accept='.json,application/json'; i.onchange=()=>{ const f=i.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>cb(String(r.result)); r.readAsText(f); }; i.click(); }
+async function vImportText(text, pass, replaceKeys){
+  let blob; try{ blob=JSON.parse(text); }catch(e){ toast('الملف مش JSON صحيح',false); return null; }
+  if(!blob||!blob.salt||!blob.iv||!blob.ct){ toast('شكل الملف مش معروف',false); return null; }
+  toast('جاري فك التشفير…',true);
+  const r=await vDecryptBlob(blob, pass);
+  if(!r){ toast('الباسورد غلط أو إعدادات التشفير مختلفة',false); return null; }
+  return vNormalize(r.data);
+}
+function bindVault(){
+  if(!vaultIsAdmin()) return;
+  if(!VAULT.loaded){ vaultLoad().then(()=>{ if(S.tab==='vault') render(); }); return; }
+  const g=id=>document.getElementById(id);
+  if(!VAULT.key){
+    const first=!VAULT.hasBlob;
+    const go=async ()=>{
+      const pass=g('vt-pass').value; if(!pass){ toast('اكتب الباسورد',false); return; }
+      if(first){
+        if(pass.length<8){ toast('الباسورد لازم 8 حروف على الأقل',false); return; }
+        if(pass!==g('vt-pass2').value){ toast('الباسورد مش متطابق',false); return; }
+        VAULT.salt=crypto.getRandomValues(new Uint8Array(16)); VAULT.key=await vDerive(pass,VAULT.salt,VAULT_ITER); VAULT.data={entries:[]};
+        if(!(await vaultSave())){ vaultLock(); return; }
+      }else{
+        const b=VAULT.blob; const salt=vb64d(b.salt);
+        try{
+          const key=await vDerive(pass,salt,b.it||VAULT_ITER);
+          const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:vb64d(b.iv)}, key, vb64d(b.ct));
+          VAULT.key=key; VAULT.salt=salt; VAULT.data=JSON.parse(new TextDecoder().decode(pt));
+        }catch(e){ toast('الباسورد غلط',false); return; }
+      }
+      vaultTouch(); render();
+    };
+    g('vt-open').onclick=go; g('vt-pass').onkeydown=ev=>{ if(ev.key==='Enter') go(); };
+    const imf=g('vt-import-first');
+    if(imf) imf.onclick=()=>{
+      const pass=g('vt-pass').value; if(!pass||pass.length<8){ toast('اكتب الباسورد (8+ حروف) الأول، هو نفس باسورد الملف',false); return; }
+      vPickFile(async text=>{
+        const list=await vImportText(text,pass); if(!list) return;
+        VAULT.salt=crypto.getRandomValues(new Uint8Array(16)); VAULT.key=await vDerive(pass,VAULT.salt,VAULT_ITER); VAULT.data={entries:list};
+        if(await vaultSave()){ vaultTouch(); render(); toast('تم الاستيراد: '+list.length+' عنصر',true); } else vaultLock();
+      });
+    };
+    return;
+  }
+  vaultTouch();
+  const root=document.getElementById('vt-list').closest('.card'); root.addEventListener('click',vaultTouch); root.addEventListener('keydown',vaultTouch);
+  g('vt-lock').onclick=()=>{ vaultLock(); render(); };
+  g('vt-add').onclick=()=>vEntryForm(null);
+  g('vt-search').oninput=ev=>{ VAULT.q=ev.target.value; const q=VAULT.q.trim().toLowerCase(); g('vt-list').innerHTML=((VAULT.data.entries||[]).filter(e=>!q||(e.name+' '+e.url+' '+e.fields.map(f=>f.k).join(' ')).toLowerCase().includes(q)).map(vEntryHtml).join(''))||'<div style="color:var(--text-dim);font-size:13px;">لا نتائج</div>'; bindVaultList(); };
+  g('vt-export').onclick=async ()=>{
+    const blob=await vEncrypt(); const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(blob)],{type:'application/json'}));
+    a.download='zed-west-vault-backup-'+new Date().toISOString().slice(0,10)+'.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  };
+  g('vt-chpass').onclick=()=>{
+    const m=vModal(`<h3 style="margin-top:0;">تغيير الباسورد الرئيسي</h3><div class="form-row"><label>الباسورد الجديد (8+ حروف)</label><input type="password" id="vc-1"></div><div class="form-row"><label>تأكيد</label><input type="password" id="vc-2"></div><div style="display:flex;gap:8px;"><button class="primary-btn" id="vc-ok">تغيير</button><button class="ghost-btn" id="vc-x">إلغاء</button></div>`);
+    m.querySelector('#vc-x').onclick=()=>m.remove();
+    m.querySelector('#vc-ok').onclick=async ()=>{
+      const a=m.querySelector('#vc-1').value; if(a.length<8||a!==m.querySelector('#vc-2').value){ toast('الباسورد قصير أو مش متطابق',false); return; }
+      VAULT.salt=crypto.getRandomValues(new Uint8Array(16)); VAULT.key=await vDerive(a,VAULT.salt,VAULT_ITER);
+      if(await vaultSave()){ m.remove(); toast('تم تغيير الباسورد',true); }
+    };
+  };
+  g('vt-import').onclick=()=>{
+    const m=vModal(`<h3 style="margin-top:0;">استيراد ملف مشفّر</h3><div class="form-row"><label>باسورد الملف</label><input type="password" id="vi-p"></div><button class="primary-btn" id="vi-pick">اختار الملف</button> <button class="ghost-btn" id="vi-x">إلغاء</button><p style="font-size:12px;color:var(--text-dim);">العناصر المستوردة بتتضاف على الموجود.</p>`);
+    m.querySelector('#vi-x').onclick=()=>m.remove();
+    m.querySelector('#vi-pick').onclick=()=>{ const p=m.querySelector('#vi-p').value; if(!p){ toast('اكتب باسورد الملف',false); return; }
+      vPickFile(async text=>{ const list=await vImportText(text,p); if(!list) return;
+        VAULT.data.entries=(VAULT.data.entries||[]).concat(list);
+        if(await vaultSave()){ m.remove(); render(); toast('تم استيراد '+list.length+' عنصر',true); } }); };
+  };
+  bindVaultList();
+}
+function bindVaultList(){
+  const list=document.getElementById('vt-list'); if(!list) return;
+  list.querySelectorAll('[data-vopen]').forEach(b=>b.onclick=()=>{ const e=vFind(b.dataset.vopen); if(e&&/^https?:\/\//i.test(e.url)) window.open(e.url,'_blank','noopener'); });
+  list.querySelectorAll('[data-vedit]').forEach(b=>b.onclick=()=>{ const e=vFind(b.dataset.vedit); if(e) vEntryForm(e); });
+  list.querySelectorAll('[data-vshow]').forEach(b=>b.onclick=()=>{ const k=b.dataset.vshow; VAULT.shown[k]=!VAULT.shown[k]; render(); });
+  list.querySelectorAll('[data-vcopy]').forEach(b=>b.onclick=async ()=>{ const [id,i]=b.dataset.vcopy.split(':'); const e=vFind(id); if(!e) return; const v=e.fields[+i].v;
+    try{ await navigator.clipboard.writeText(v); toast('اتنسخ',true); }catch(err){ toast('المتصفح منع النسخ',false); } });
 }
 
 /* ============================= MODALS ============================= */
