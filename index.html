@@ -3452,16 +3452,7 @@ function renderCsatReport(){
 }
 /* ---- بيانات العميل في الأوردر (الأدمن وOPM بس) + اتصال Teams — الرقم ما بيظهرش كامل لأي حد ---- */
 function clientAdmin(){ return S.profile&&S.profile.role==='admin'; }
-function renderClientBlock(o){
-  if(!csatCan()||!o.unit_code) return '';
-  S.uClients=S.uClients||{}; const key=unitKey(o.unit_code), c=S.uClients[key];
-  if(c===undefined){ if(!S._ucReq) S._ucReq={}; if(!S._ucReq[key]){ S._ucReq[key]=1; setTimeout(()=>loadUnitClient(o.unit_code),30); } return `<div class="sp-kv"><span>العميل</span><span style="color:var(--text-dim);">جاري التحميل...</span></div>`; }
-  const editBtn=clientAdmin()?`<button class="ghost-btn" data-client-edit="${esc(o.unit_code)}" style="padding:3px 10px;font-size:12px;">✏️ ${c&&c.found?'تعديل':'إضافة بيانات العميل'}</button>`:'';
-  if(!c||!c.found) return `<div class="sp-kv"><span>العميل</span><span style="color:var(--text-dim);">مفيش بيانات للوحدة دي</span></div>${editBtn?`<div style="margin:6px 0;">${editBtn}</div>`:''}`;
-  const shown=clientAdmin()&&c.phone? c.phone : c.phone_masked;   // الرقم الكامل للأدمن بس — OPM بيشوفه بنجوم
-  return `<div class="sp-kv"><span>العميل</span><b>${esc(c.name||'-')}</b></div><div class="sp-kv"><span>الموبايل</span><span dir="ltr" style="letter-spacing:1px;font-weight:700;">${esc(shown||'-')}</span></div>
-    <div style="margin:8px 0;display:flex;gap:8px;flex-wrap:wrap;">${c.has_phone?`<button class="primary-btn" data-client-call="${esc(o.unit_code)}|${esc(o.id)}" style="flex:1;justify-content:center;">📞 اتصل بالعميل عبر Teams</button>`:''}${editBtn}</div>${clientAdmin()?'':'<div style="font-size:11px;color:var(--text-dim);">الرقم مخفي — الاتصال بيتم من حساب Teams بتاعك بس.</div>'}`;
-}
+function renderClientBlock(o){ return ''; }   // بيانات العملاء واتصال Teams اتشالوا
 function renderClientEdit(){
   const m=S.modal, c=(S.uClients||{})[unitKey(m.unit)]||{};
   return modalWrap('بيانات العميل — '+m.unit, `
@@ -3486,13 +3477,6 @@ async function loadUnitClient(unit){
   try{ const r=await sb.rpc('unit_client_info',{ p_unit:unit }); S.uClients=S.uClients||{}; S.uClients[key]=(r.error||!r.data)?{ found:false }:r.data; }
   catch(e){ S.uClients=S.uClients||{}; S.uClients[key]={ found:false }; }
   if(!S.modal && !hasUnsavedInput()) render();
-}
-async function clientCall(unit,orderId){
-  if(!csatCan()) return;
-  const r=await sb.rpc('unit_client_call_link',{ p_unit:unit, p_order:orderId||null });
-  if(r.error||!r.data||!r.data.link){ toast('تعذّر تجهيز الاتصال: '+((r.error&&r.error.message)||'مفيش رقم'),false); return; }
-  const w=window.open(r.data.link,'_blank'); if(!w) location.href=r.data.link;
-  toast('بفتح Teams للاتصال...',true);
 }
 function renderOrders(){
   const role=S.profile.role;
@@ -3589,7 +3573,6 @@ ${canManage?`<button class="ghost-btn" id="ord-xl">📥 Excel — المنتهي
 function bindOrders(){
   bindDrawer();
   bindCsat(); bindClientEdit();
-  document.querySelectorAll('[data-client-call]').forEach(b=>b.onclick=()=>{ const [u,id]=b.dataset.clientCall.split('|'); clientCall(u,id); });
   document.querySelectorAll('[data-ord-open]').forEach(b=>b.onclick=()=>{ S.drawer={kind:'order', id:b.dataset.ordOpen}; render(); });
   const _om=document.getElementById('ord-more'); if(_om) _om.onclick=()=>{ S.ordLimit=(S.ordLimit||30)+30; render(); };
   const _od=document.getElementById('ord-date'); if(_od) _od.onchange=e=>{ S.ordersDate=e.target.value; S.ordLimit=30; render(); };
