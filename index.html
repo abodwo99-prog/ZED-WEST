@@ -1027,7 +1027,7 @@ function esc(s){ return (s||'').toString().replace(/[&<>"']/g, c=>({'&':'&amp;',
 
 /* ============================= DB HELPERS ============================= */
 const DB_COLS={
-  paid_service_orders:'id,order_type,scheduled_date,scheduled_time,client_info,status,assigned_supervisor_id,opm_notes,created_by,assigned_by,created_at,updated_at,unit_code,postpone_reason,price,payment_status,approval_status,extra_reason,approved_by,approved_at,cancel_reason,has_pay_photo,csat_score,csat_q1,csat_q2,csat_q3,csat_q4,csat_q5,csat_q6,csat_avg,csat_comment,csat_by,csat_at',
+  paid_service_orders:'id,order_no,order_type,scheduled_date,scheduled_time,client_info,status,assigned_supervisor_id,opm_notes,created_by,assigned_by,created_at,updated_at,unit_code,postpone_reason,price,payment_status,approval_status,extra_reason,approved_by,approved_at,cancel_reason,has_pay_photo,csat_score,csat_q1,csat_q2,csat_q3,csat_q4,csat_q5,csat_q6,csat_avg,csat_comment,csat_by,csat_at',
   pest_control_requests:'id,unit_code,service_type,scheduled_date,scheduled_time,status,assigned_supervisor_id,notes,created_by,created_at,updated_at,price,payment_status,has_pay_photo',
   supplier_invoices:'id,supplier_id,amount,discount,invoice_date,status,created_by,created_at,paid_at,phase,has_photo,invoice_no',
   suppliers:'id,name,category,service_description,budget,created_by,created_at,has_contract',
@@ -2829,6 +2829,7 @@ function statusBadge(s){
 }
 
 /* ============================= DELIVERIES ============================= */
+function ordNo(n,pre){ return (n==null||n==='')?'-':pre+String(n).padStart(4,'0'); }
 function renderDeliveries(){
   const role=S.profile.role;
   const canWrite = role==='admin'||role==='opm';
@@ -2841,10 +2842,11 @@ function renderDeliveries(){
     ${canWrite?`<button class="primary-btn" id="dv-add">${ICON.plus()} إضافة وحدة</button><button class="ghost-btn" id="dv-bulk">${ICON.plus(13)} إضافة وحدات دفعة واحدة</button><button class="ghost-btn" id="dv-mf">📊 Monthly Finance Breakdown</button><button class="ghost-btn" id="dv-dup">🔍 مراجعة المتكرر</button><button class="ghost-btn" id="dv-xl">📥 قائمة الوحدات (Excel)</button><button class="ghost-btn" id="dv-qt">🧾 Quotation PDF</button>`:''}
     ${(!canWrite && !canChangeStatus)?'<span style="font-size:12px;color:var(--text-dim);">عرض فقط — بدون إضافة أو تعديل أو حذف</span>':''}
   </div>
-  <div class="tbl-wrap"><table><thead><tr><th>كود الوحدة</th><th>ميعاد وصول العميل</th><th>تعليمات خاصة</th><th>الحالة</th><th>ملاحظات</th><th>بلاغات المشرف</th><th></th></tr></thead><tbody>
+  <div class="tbl-wrap"><table><thead><tr><th>رقم</th><th>كود الوحدة</th><th>ميعاد وصول العميل</th><th>تعليمات خاصة</th><th>الحالة</th><th>ملاحظات</th><th>بلاغات المشرف</th><th></th></tr></thead><tbody>
   ${list.length? list.map(d=>{
     const noteCount = (S.unitNotes||[]).filter(n=>n.delivery_unit_id===d.id).length;
     return `<tr>
+      <td dir="ltr" style="font-weight:800;color:var(--text-dim);">${ordNo(d.order_no,'DU-')}</td>
       <td>${esc(d.unit_code)}${S.unitQ?` <div style="font-size:11px;color:var(--text-dim);">${esc(d.date)}</div>`:''}</td>
       <td>${fmt12(d.client_arrival_time,'-')}</td>
       <td style="white-space:normal;min-width:130px;max-width:230px;word-break:break-word;line-height:1.6;">${esc(d.special_instructions||'-')}</td>
@@ -2859,7 +2861,7 @@ function renderDeliveries(){
       <td>${noteCount?`<button class="ghost-btn" data-view-notes="${d.id}">${noteCount} بلاغ ${ICON.camera(12)}</button>`:'<span style="color:var(--text-dim);">-</span>'}</td>
       <td style="white-space:normal;min-width:96px;">${audHistBtn('delivery_units',d.id,d.unit_code)} ${canWrite?`<button class="ghost-btn" data-dv-edit="${d.id}">تعديل</button> <button class="ghost-btn danger" data-dv-del="${d.id}">${ICON.trash()}</button>`:''}</td>
     </tr>`;
-  }).join('') : `<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-dim);">لا توجد وحدات ${todayOnly?'النهاردة':'في هذا اليوم'}</td></tr>`}
+  }).join('') : `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-dim);">لا توجد وحدات ${todayOnly?'النهاردة':'في هذا اليوم'}</td></tr>`}
   </tbody></table></div>`;
 }
 async function handleStatusSelectChange(table, id, value, reload){
@@ -3529,7 +3531,7 @@ function renderOrders(){
     ${canCreate?`<button class="ghost-btn" id="ord-extra">${ICON.plus(13)} طلب وحدة إضافية</button>`:''}
 ${canManage?`<button class="ghost-btn" id="ord-xl">📥 Excel — المنتهية فقط</button>`:''}
   </div>
-  <div class="tbl-wrap"><table><thead><tr><th>رقم الوحدة</th><th>النوع</th>${hideMoney?'':'<th>السعر</th><th>الدفع</th>'}<th>التاريخ والميعاد</th><th>الحالة</th><th></th></tr></thead><tbody>
+  <div class="tbl-wrap"><table><thead><tr><th>رقم</th><th>رقم الوحدة</th><th>النوع</th>${hideMoney?'':'<th>السعر</th><th>الدفع</th>'}<th>التاريخ والميعاد</th><th>الحالة</th><th></th></tr></thead><tbody>
   ${list.length? list.slice(0,S.ordLimit||30).map(o=>{
     const canChangeStatus = (isApprover||role==='supervisor') && orderApproved(o);
     const canCancelOrder = ['admin','opm','supervisor','fm_dispatcher'].includes(role) && orderApproved(o);
@@ -3544,6 +3546,7 @@ ${canManage?`<button class="ghost-btn" id="ord-xl">📥 Excel — المنتهي
         ${canCancelOrder?`<option value="cancelled" ${o.status==='cancelled'?'selected':''}>تم الإلغاء</option>`:''}
       </select>${o.status==='postponed'&&o.postpone_reason?`<div style="font-size:10.5px;color:var(--text-dim);margin-top:3px;">${esc(o.postpone_reason)}</div>`:''}${o.status==='cancelled'&&o.cancel_reason?`<div style="font-size:10.5px;color:var(--coral);margin-top:3px;">سبب الإلغاء: ${esc(o.cancel_reason)}</div>`:''}` : (canCancelOrder?`${statusBadge(o.status)}${o.status!=='cancelled'?`<button class="ghost-btn danger" style="padding:3px 8px;font-size:11px;margin-top:4px;" data-ord-cancel="${o.id}">إلغاء الأوردر</button>`:''}${o.status==='cancelled'&&o.cancel_reason?`<div style="font-size:10.5px;color:var(--coral);margin-top:3px;">سبب الإلغاء: ${esc(o.cancel_reason)}</div>`:''}`:statusBadge(o.status)));
     return `<tr style="${o.approval_status==='rejected'?'opacity:.6;':''}">
+      <td dir="ltr" style="font-weight:800;color:var(--text-dim);">${ordNo(o.order_no,'PS-')}</td>
       <td>${esc(o.unit_code||'-')}${extraTag}</td>
       <td>${ORDER_TYPE_LABEL[o.order_type]||o.order_type}</td>
       ${hideMoney?'':`      <td>${o.price!=null? (+o.price).toLocaleString('en-US')+' ج.م' : '-'}</td>
@@ -3555,13 +3558,13 @@ ${canManage?`<button class="ghost-btn" id="ord-xl">📥 Excel — المنتهي
       <td>${statusCell}${csatBtnHtml(o)}</td>
       <td><button class="ghost-btn" data-ord-open="${o.id}">تفاصيل ›</button></td>
     </tr>`;
-  }).join(''): `<tr><td colspan="${hideMoney?5:7}" style="text-align:center;padding:24px;color:var(--text-dim);">لا توجد أوردرات</td></tr>`}
+  }).join(''): `<tr><td colspan="${hideMoney?6:8}" style="text-align:center;padding:24px;color:var(--text-dim);">لا توجد أوردرات</td></tr>`}
   </tbody></table></div>
   ${list.length>(S.ordLimit||30)?`<div style="text-align:center;margin-bottom:16px;"><button class="ghost-btn" id="ord-more">عرض المزيد (${list.length-(S.ordLimit||30)} متبقي)</button></div>`:''}
   ${(()=>{ const d=S.drawer; if(!d||d.kind!=='order') return ''; const o=S.orders.find(x=>x.id===d.id); if(!o) return '';
     const kv=(k,v)=>`<div class="sp-kv"><span>${k}</span><span style="text-align:left;">${v}</span></div>`;
     return drawerHtml('أوردر '+esc(o.unit_code||''),
-      kv('رقم الوحدة',esc(o.unit_code||'-'))+kv('النوع',ORDER_TYPE_LABEL[o.order_type]||o.order_type)+kv('رقم Sales Force',esc(o.client_info||'-'))+renderClientBlock(o)
+      kv('رقم الأوردر',esc(ordNo(o.order_no,'PS-')))+kv('رقم الوحدة',esc(o.unit_code||'-'))+kv('النوع',ORDER_TYPE_LABEL[o.order_type]||o.order_type)+kv('رقم Sales Force',esc(o.client_info||'-'))+renderClientBlock(o)
       +(hideMoney?'':kv('السعر',o.price!=null?(+o.price).toLocaleString('en-US')+' ج.م':'-')+kv('الدفع',PAYMENT_STATUS_LABEL[o.payment_status]||'غير مدفوع')+(o.has_pay_photo?`<div style="margin:8px 0;"><button class="ghost-btn" data-view-photo="ord|${o.id}">🧾 إثبات الدفع</button></div>`:''))
       +kv('التاريخ',o.scheduled_date)+kv('الميعاد',fmt12(o.scheduled_time,'-'))+kv('الحالة',statusBadge(o.status))
       +(o.extra_reason?kv('سبب الإضافة',esc(o.extra_reason)):'')+(o.postpone_reason?kv('سبب التأجيل',esc(o.postpone_reason)):'')+(o.cancel_reason?kv('سبب الإلغاء',esc(o.cancel_reason)):'')
