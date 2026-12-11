@@ -2606,6 +2606,12 @@ function opmDueLine(d){
   if(!d) return ''; const left=Math.floor((new Date(d.due_at).getTime()-Date.now())/1000);
   return left>0 ? `<span data-opm-due="${esc(d.due_at)}" style="color:var(--amber);font-weight:800;">⏱ عندك ${fmtCountdown(left)} لاتخاذ القرار</span>` : `<span data-opm-due="${esc(d.due_at)}" style="color:var(--coral);font-weight:800;">⏰ الوقت خلص — القرار بقى للأدمن / OPM</span>`;
 }
+function opmOverdueHtml(){   // بنود عدّى وقتها على مشرف OPM من غير قرار — القرار هنا للأدمن / OPM
+  const list=(S.opmDue||[]).filter(d=>new Date(d.due_at).getTime()<Date.now()).sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at)));
+  if(!list.length) return '';
+  return `<div class="section-title"><h2>⏰ بنود مشرف OPM ماخدش فيها قرار <span style="background:var(--coral);color:#fff;border-radius:10px;padding:0 8px;font-size:12px;">${list.length}</span></h2></div>`
+    + list.map(d=>opmCardHtml(d.kind,d.ref_id,esc(d.title||d.kind),[d.body?esc(d.body):''],'تم التأكد — اعتماد','مرفوض')).join('');
+}
 function opmCardHtml(kind,ref,title,lines,acceptLbl,rejectLbl){
   const d=opmDueOf(kind,ref), locked=!!d && new Date(d.due_at).getTime()<Date.now() && S.profile&&S.profile.role==='opm_sv';
   if(d) lines=lines.concat([opmDueLine(d)]);
@@ -2671,6 +2677,9 @@ function renderOpmReject(){
 }
 function bindOpmSv(){
   try{ renderOrgChart(); }catch(e){}
+  bindOpmDecisions();
+}
+function bindOpmDecisions(){
   document.querySelectorAll('[data-opm-ok]').forEach(b=>b.onclick=async()=>{ const [k,r]=b.dataset.opmOk.split('|'); b.disabled=true; await opmDecide(k,r,'approve'); });
   document.querySelectorAll('[data-opm-no]').forEach(b=>b.onclick=()=>{ const [k,r,t]=b.dataset.opmNo.split('|'); S.modal={ type:'opmReject', kind:k, ref:r, title:t, photos:[] }; render(); });
 }
@@ -2719,6 +2728,7 @@ function renderHome(){
 
   return `
   <div class="stat-row">${extraCard}${attEditCard}${cardsHtml}${attendanceCard}</div>
+  ${(role==='admin'||role==='opm')? opmOverdueHtml() : ''}
   ${(role==='admin'||role==='opm'||role==='hk_manager')? `<div class="card" style="margin-bottom:14px;overflow-x:auto;"><h3 style="margin-top:0;font-size:14px;">هيكل التوزيع اليومي</h3><div id="orgChart"></div></div>` : ''}
   ${undistributedCardHtml()}${opmRejectedCardHtml()}
   <div class="card" style="margin-bottom:14px;">
@@ -2780,6 +2790,7 @@ function renderSystemSearchResults(q){
   box.querySelectorAll('[data-search-goto]').forEach(el=>el.onclick=()=>{ S.tab=el.dataset.searchGoto; render(); });
 }
 function bindHome(){
+  bindOpmDecisions();
   document.querySelectorAll('[data-goto]').forEach(el=>el.onclick=()=>{ S.tab=el.dataset.goto; render(); });
   const searchInput=document.getElementById('sys-search');
   if(searchInput) searchInput.oninput=()=>renderSystemSearchResults(searchInput.value);
@@ -8248,6 +8259,7 @@ document.addEventListener('visibilitychange', async ()=>{
   if(urgentRoles().includes(r)) await loadUrgent();
   if(r==='admin'||r==='opm'){ await loadOrders(); await loadAttEditReqs(); checkPendingExtras(true); }
   if(r==='opm_sv'){ await refreshOpmSv(false); return; }
+  if(r==='admin'||r==='opm'){ await loadOpmDue(); }
   if(light){ await refreshTodayTasks(); await ensureTodayTaskRuns(); }
   else if(['admin','opm','hk_manager'].includes(r)){ await loadTaskData(); await ensureTodayTaskRuns(); }
   if(r==='supervisor'){ await loadDeliveries(); await loadOrders(); await loadSideSvc(); }
