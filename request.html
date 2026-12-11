@@ -189,6 +189,7 @@ button.go:disabled{opacity:.55;cursor:default}
   var booked={}; var bookedLoaded=false;
   function cairoToday(){ return new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo'}).format(new Date()); }
   function addDays(s,n){ var d=new Date(s+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
   function fmt(s){ try{ return new Date(s+'T12:00:00Z').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}); }catch(e){ return s; } }
   function rpc(name,body){
     var h={'Content-Type':'application/json','apikey':KEY}; if(KEY.slice(0,3)==='eyJ') h['Authorization']='Bearer '+KEY;
@@ -241,9 +242,9 @@ button.go:disabled{opacity:.55;cursor:default}
       var cls='', mark=String(i+1), lb=STEPS[i], note='';
       if(i<idx||(r.stage==='completed'&&i<=idx)){ cls='done'; mark='✓'; }
       if(i===idx){
-        if(r.stage==='rejected'){ cls='bad'; mark='✕'; lb='مرفوض'; note=(r.reason?('السبب: '+r.reason+'. '):'')+(r.suggested_date?('الميعاد المقترح من الإدارة: '+fmt(r.suggested_date)+'. '):'')+'تقدر تعمل طلب جديد.'; }
-        else if(r.stage==='cancelled'){ cls='bad'; mark='✕'; lb='تم إلغاء الطلب'; note=(r.reason?('السبب: '+r.reason+'. '):'')+'تقدر تعمل طلب جديد.'; }
-        else if(r.stage==='postponed'){ cls='warn'; mark='!'; lb='مجدول — اتأجل'; note=(r.reason?('السبب: '+r.reason+'. '):'')+'هنتواصل معاك على الواتس لتحديد ميعاد جديد.'; }
+        if(r.stage==='rejected'){ cls='bad'; mark='✕'; lb='مرفوض'; note=(r.reason?('السبب: '+esc(r.reason)+'. '):'')+(r.suggested_date?('الميعاد المقترح من الإدارة: '+fmt(r.suggested_date)+'. '):'')+'تقدر تعمل طلب جديد.'; }
+        else if(r.stage==='cancelled'){ cls='bad'; mark='✕'; lb='تم إلغاء الطلب'; note=(r.reason?('السبب: '+esc(r.reason)+'. '):'')+'تقدر تعمل طلب جديد.'; }
+        else if(r.stage==='postponed'){ cls='warn'; mark='!'; lb='مجدول — اتأجل'; note=(r.reason?('السبب: '+esc(r.reason)+'. '):'')+'هنتواصل معاك على الواتس لتحديد ميعاد جديد.'; }
         else if(r.stage==='completed'){ cls='done'; mark='✓'; note=sub[4]; }
         else { cls='cur'; note=sub[i]; }
       } else if(i<idx && sub[i] && i===0){ note=sub[0]; }

@@ -2724,8 +2724,8 @@ function runSystemSearch(q){
   if(q.length < 2) return [];
   const groups = [
     { tab:'deliveries', label:'تسليم وحدة', data:S.deliveries, title:d=>esc(d.unit_code||'-') },
-    { tab:'orders', label:'خدمة مدفوعة', data:S.orders, title:o=>`${esc(o.unit_code||'-')} — ${ORDER_TYPE_LABEL[o.order_type]||o.order_type}` },
-    { tab:'pest', label:'مكافحة حشرات', data:S.pest, title:p=>`${esc(p.unit_code||'-')} — ${PEST_TYPE_LABEL[p.service_type]||p.service_type}` },
+    { tab:'orders', label:'خدمة مدفوعة', data:S.orders, title:o=>`${esc(o.unit_code||'-')} — ${ORDER_TYPE_LABEL[o.order_type]||esc(o.order_type)}` },
+    { tab:'pest', label:'مكافحة حشرات', data:S.pest, title:p=>`${esc(p.unit_code||'-')} — ${PEST_TYPE_LABEL[p.service_type]||esc(p.service_type)}` },
     { tab:'facade', label:'نظافة واجهات', data:S.facade, title:f=>esc(f.description||f.unit_code||'-') },
     { tab:'waste', label:'رفع مخلفات', data:S.waste, title:w=>esc(w.description||w.unit_code||'-') },
     { tab:'complaints', label:'شكوى', data:S.complaints, title:c=>`${esc(c.unit_code||'-')} — ${esc((c.description||'').slice(0,50))}` },
