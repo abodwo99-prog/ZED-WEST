@@ -8452,13 +8452,20 @@ function setupRealtime(){
       }
     });
   }
-  // شبكة أمان: تحديث دوري كل 25 ثانية حتى لو الاتصال اللحظي فشل تمامًا (بدون ما يقاطع أي مودال مفتوح)
+  // شبكة أمان: تحديث دوري كل 60 ثانية حتى لو الاتصال اللحظي فشل تمامًا (بدون ما يقاطع أي مودال مفتوح)
+  // بيتوقف لما التبويب يبقى مخفي، وبيتحدّث فورًا أول ما المستخدم يرجع له (لتقليل حجم اللوجز)
   if(!pollingStarted){
     pollingStarted = true;
-    setInterval(()=>{
+    let _lastPoll = Date.now();
+    const doPoll = ()=>{
       if(!S.session || S.modal) return;
+      _lastPoll = Date.now();
       loadRoleData().then(render).catch(()=>{});
-    }, 25000);
+    };
+    setInterval(()=>{ if(document.visibilityState!=='visible') return; doPoll(); }, 60000);
+    document.addEventListener('visibilitychange', ()=>{
+      if(document.visibilityState==='visible' && Date.now()-_lastPoll > 20000) doPoll();
+    });
   }
 }
 async function handleRealtimeEvent(table, payload){
