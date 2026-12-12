@@ -1,7 +1,7 @@
 // Service Worker — Ora Soft Services Operations
 // 1) بيستقبل إشعارات الـ Web Push حتى لو التطبيق مقفول، وبيفتح الشاشة المعنية لما تدوس على الإشعار.
 // 2) v7: بيخزّن التطبيق نفسه (الصفحة + المكتبات) عشان يفتح من غير إنترنت. طلبات Supabase ما بيلمسهاش خالص.
-const SW_VERSION = 'v8';
+const SW_VERSION = 'v9';
 const SHELL_CACHE = 'zw-shell-' + SW_VERSION;
 const FONT_CACHE = 'zw-fonts-v1';
 const FA_CACHE = 'zw-faceapi-v1'; // محرك التعرف على الوجوه + النماذج (حوالي 8 ميجا) — بيتنزّل مرة وبيفضل عشان المسح يشتغل أوفلاين
