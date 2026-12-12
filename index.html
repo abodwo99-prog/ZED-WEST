@@ -8495,7 +8495,7 @@ function setupRealtime(){
       _lastPoll = Date.now();
       loadRoleData().then(render).catch(()=>{});
     };
-    setInterval(()=>{ if(document.visibilityState!=='visible') return; doPoll(); }, 60000);
+    setInterval(()=>{ if(document.visibilityState!=='visible') return; doPoll(); }, 120000);
     document.addEventListener('visibilitychange', ()=>{
       if(document.visibilityState==='visible' && Date.now()-_lastPoll > 20000) doPoll();
     });
