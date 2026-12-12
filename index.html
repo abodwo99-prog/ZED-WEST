@@ -5707,7 +5707,7 @@ function audRowHtml(r,showDate){
   const detHtml=det.length? `<div style="margin-top:6px;font-size:12.5px;line-height:1.9;">${det.map(d=> r.action==='update'? `<div><b>${esc(d.f)}:</b> <span style="color:var(--text-dim);text-decoration:line-through;">${esc(d.o)}</span> ← <b>${esc(d.n)}</b></div>` : `<div><b>${esc(d.f)}:</b> ${esc(r.action==='insert'?d.n:d.o)}</div>`).join('')}</div>` : '';
   const when=(showDate? audCairoDate(r.at)+' · ' : '')+audCairoTime(r.at);
   const tag= r.action==='insert'?'#2e9e5b': r.action==='delete'?'#e5534b':'#3b7dd8';
-  return `<div style="border-inline-start:4px solid ${tag};background:var(--glass-bg-strong,#fff);border-radius:12px;padding:9px 12px;margin-bottom:8px;">
+  return `<div style="border-inline-start:4px solid ${tag};background:var(--solid-2);color:var(--text);border-radius:12px;padding:9px 12px;margin-bottom:8px;">
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b style="font-size:13.5px;">${audWho(r)}</b><span style="font-size:12px;color:var(--text-dim);">${esc(when)}</span></div>
     <div style="font-size:13px;margin-top:3px;">${esc(audText(r))}${r.user_role&&r.user_role!=='system'?` <span style="font-size:11px;color:var(--text-dim);">· ${esc(ROLE_LABEL[r.user_role]||r.user_role)}</span>`:''}</div>
     ${detHtml}</div>`;
@@ -5851,7 +5851,7 @@ function mrCard(r){
       ${mrDiff('الوحدة',r.unit_code,ep.unit)}${mrDiff('التاريخ',r.req_date,ep.date)}${mrDiff('الاسم',r.requester_name,ep.name)}${mrDiff('الخدمة',r.want_text,ep.want)}${mrDiff('الميعاد',r.preferred_time,ep.time)}${mrDiff('المفتاح',mrKey(r.key_bring),mrKey(ep.key_bring))}${mrDiff('ملاحظات',r.extra_notes,ep.note)}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button class="primary-btn" data-mr-eok="${esc(r.id)}">✅ موافقة على التعديل</button><button class="ghost-btn danger" data-mr-eno="${esc(r.id)}">رفض التعديل</button></div></div>` : '';
   const manage=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${live?`<button class="ghost-btn" data-mr-edit="${esc(r.id)}">✏️ تعديل</button><button class="ghost-btn danger" data-mr-cancel="${esc(r.id)}">🚫 إلغاء الطلب</button>`:''}<button class="ghost-btn danger" data-mr-del="${esc(r.id)}">🗑 حذف</button></div>`;
-  return `<div style="border-inline-start:4px solid ${st[1]};background:var(--glass-bg-strong,#fff);border-radius:12px;padding:10px 12px;margin-bottom:8px;">
+  return `<div style="border-inline-start:4px solid ${st[1]};background:var(--solid-2);color:var(--text);border-radius:12px;padding:10px 12px;margin-bottom:8px;">
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b>#${r.ref_no} · ${esc(r.unit_code)}</b><span style="font-size:12px;font-weight:800;color:${st[1]};">${esc(stLabel)}</span></div>
     <div style="font-size:13px;line-height:1.9;margin-top:4px;">
       ${r.want_text?`<div>📌 <b>${esc(r.want_text)}</b></div>`:''}
