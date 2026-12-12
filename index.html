@@ -1316,7 +1316,7 @@ function startTimerTick(){
       if(el.dataset.cstate!==w.state) changed=true;
     });
     let dueRender=false;
-    document.querySelectorAll('[data-opm-due]').forEach(el=>{ const left=Math.floor((new Date(el.dataset.opmDue).getTime()-Date.now())/1000); if(left>0) el.textContent='⏱ عندك '+fmtCountdown(left)+' لاتخاذ القرار'; else if(!el.dataset.exp){ el.dataset.exp='1'; dueRender=true; } });
+    document.querySelectorAll('[data-opm-due]').forEach(el=>{ const left=Math.floor((new Date(el.dataset.opmDue).getTime()-Date.now())/1000); if(left>0) el.textContent='⏱ عندك '+fmtCountdown(left)+' لاتخاذ القرار'; else if(el.dataset.act==='1' && !el.dataset.exp){ el.dataset.exp='1'; dueRender=true; } });
     if((changed||dueRender) && !S.modal && !hasUnsavedInput()) render();
   },1000);
 }
@@ -2604,7 +2604,7 @@ function opmLeftTxt(l){
 }
 function opmDueLine(d){
   if(!d) return ''; const left=Math.floor((new Date(d.due_at).getTime()-Date.now())/1000);
-  return left>0 ? `<span data-opm-due="${esc(d.due_at)}" style="color:var(--amber);font-weight:800;">⏱ عندك ${fmtCountdown(left)} لاتخاذ القرار</span>` : `<span data-opm-due="${esc(d.due_at)}" style="color:var(--coral);font-weight:800;">⏰ الوقت خلص — القرار بقى للأدمن / OPM</span>`;
+  return left>0 ? `<span data-opm-due="${esc(d.due_at)}" data-act="1" style="color:var(--amber);font-weight:800;">⏱ عندك ${fmtCountdown(left)} لاتخاذ القرار</span>` : `<span data-opm-due="${esc(d.due_at)}" style="color:var(--coral);font-weight:800;">⏰ الوقت خلص — القرار بقى للأدمن / OPM</span>`;
 }
 function opmOverdueHtml(){   // بنود عدّى وقتها على مشرف OPM من غير قرار — القرار هنا للأدمن / OPM
   const list=(S.opmDue||[]).filter(d=>new Date(d.due_at).getTime()<Date.now()).sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at)));
