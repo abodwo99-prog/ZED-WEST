@@ -2617,7 +2617,7 @@ function opmCardHtml(kind,ref,title,lines,acceptLbl,rejectLbl){
   if(d) lines=lines.concat([opmDueLine(d)]);
   return `<div class="card" style="margin-bottom:10px;padding:12px;${locked?'opacity:.75;':''}"><div style="font-weight:900;font-size:14px;margin-bottom:4px;">${title}</div>
     <div style="font-size:12.5px;color:var(--text-dim);line-height:1.9;">${lines.filter(Boolean).join('<br>')}</div>
-    ${locked?'':`<div style="display:flex;gap:8px;margin-top:10px;"><button class="primary-btn" data-opm-ok="${esc(kind)}|${esc(ref)}" style="flex:1;justify-content:center;">✅ ${acceptLbl}</button><button class="ghost-btn danger" data-opm-no="${esc(kind)}|${esc(ref)}|${esc(title.replace(/<[^>]*>/g,''))}" style="flex:1;justify-content:center;">❌ ${rejectLbl}</button></div>`}</div>`;
+    ${locked?'':`<div style="display:flex;gap:8px;margin-top:10px;"><button class="primary-btn" data-opm-ok="${esc(kind)}|${esc(encodeURIComponent(ref))}" style="flex:1;justify-content:center;">✅ ${acceptLbl}</button><button class="ghost-btn danger" data-opm-no="${esc(kind)}|${esc(encodeURIComponent(ref))}|${esc(title.replace(/<[^>]*>/g,''))}" style="flex:1;justify-content:center;">❌ ${rejectLbl}</button></div>`}</div>`;
 }
 function renderOpmSvHome(){
   const P=opmPending(), today=S.today, dayLbl=new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'});
@@ -2680,8 +2680,8 @@ function bindOpmSv(){
   bindOpmDecisions();
 }
 function bindOpmDecisions(){
-  document.querySelectorAll('[data-opm-ok]').forEach(b=>b.onclick=async()=>{ const [k,r]=b.dataset.opmOk.split('|'); b.disabled=true; await opmDecide(k,r,'approve'); });
-  document.querySelectorAll('[data-opm-no]').forEach(b=>b.onclick=()=>{ const [k,r,t]=b.dataset.opmNo.split('|'); S.modal={ type:'opmReject', kind:k, ref:r, title:t, photos:[] }; render(); });
+  document.querySelectorAll('[data-opm-ok]').forEach(b=>b.onclick=async()=>{ const [k,r0]=b.dataset.opmOk.split('|'); const r=decodeURIComponent(r0); b.disabled=true; await opmDecide(k,r,'approve'); });
+  document.querySelectorAll('[data-opm-no]').forEach(b=>b.onclick=()=>{ const [k,r0,t]=b.dataset.opmNo.split('|'); const r=decodeURIComponent(r0); S.modal={ type:'opmReject', kind:k, ref:r, title:t, photos:[] }; render(); });
 }
 function bindOpmReject(){
   const go=document.getElementById('opr-go'); if(!go) return; const m=S.modal;
