@@ -651,6 +651,10 @@ html[data-theme="light"]{--bar:#5b7db5;--bar-2:#6f8fc6;--on-bar:#ffffff;--bar-gl
 .fv-foot{padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#0b1220;}
 .fv-alarm{position:fixed;inset:0;z-index:100000;background:rgba(160,20,20,.96);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px;}
 @keyframes fvShake{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg)}75%{transform:rotate(14deg)}}
+/* أرقام الموردين: تتصغّر عشان الملايين تظهر كاملة */
+.fin-row{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));}
+.fin-row .stat .num{font-size:clamp(18px,1.9vw,28px);white-space:nowrap;letter-spacing:-.2px;}
+.fin-row .stat{min-width:0;padding-inline:14px;}
 </style>
 </head>
 <body>
@@ -4846,7 +4850,7 @@ function renderSuppliers(){
   });
 
   return `
-  <div class="stat-row">
+  <div class="stat-row fin-row">
     <div class="stat ink"><div class="num">${grandBudget.toLocaleString()}</div><div class="lbl">إجمالي البدجت (كل الموردين)</div></div>
     <div class="stat blue"><div class="num">${grandInvoiced.toLocaleString()}</div><div class="lbl">إجمالي الفواتير</div></div>
     <div class="stat coral"><div class="num">${grandPaid.toLocaleString()}</div><div class="lbl">إجمالي المدفوع</div></div>
