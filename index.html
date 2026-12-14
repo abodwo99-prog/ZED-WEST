@@ -655,6 +655,10 @@ html[data-theme="light"]{--bar:#5b7db5;--bar-2:#6f8fc6;--on-bar:#ffffff;--bar-gl
 .fin-row{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));}
 .fin-row .stat .num{font-size:clamp(18px,1.9vw,28px);white-space:nowrap;letter-spacing:-.2px;}
 .fin-row .stat{min-width:0;padding-inline:14px;}
+.chg-badge{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#e03131;color:#fff;font-size:11px;font-weight:900;line-height:1;margin-inline-start:auto;box-shadow:0 0 0 2px var(--surface,#fff);}
+.bottom-nav button{position:relative;}
+.bottom-nav button .chg-badge{position:absolute;top:2px;inset-inline-start:calc(50% + 4px);margin:0;}
+.pill .chg-badge,.ghost-btn .chg-badge{margin-inline-start:6px;}
 </style>
 </head>
 <body>
@@ -1587,10 +1591,10 @@ async function loadZoneData(){
 async function loadWorkerCounts(){ const r=await dbSelectQuiet('hk_worker_counts',{date:S.today}); if(r) S.workerCounts=r; }
 async function loadLabor(){ const r=await dbSelectQuiet('hk_labor_distribution',{date:S.today}); if(r) S.laborDist=r; }
 
-const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', rfp:'list', adminpanel:'users', vault:'lock' };
+const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', rfp:'list', adminpanel:'users', vault:'lock', opmlog:'users' };
 
 /* ===== Admin Panel (admin / OPM): sub-screens grouped under one tab ===== */
-const AP_SUBS=[['reports','التقارير'],['zones','الزونات'],['tasks','المهمات المجدولة'],['users','المستخدمون'],['logs','سجل النشاط'],['myname','بياناتي']];
+const AP_SUBS=[['reports','التقارير'],['zones','الزونات'],['tasks','المهمات المجدولة'],['users','المستخدمون'],['logs','سجل النشاط'],['opmlog','سجل مشرفي OPM'],['myname','بياناتي']];
 function isApStaff(role){ return role==='admin'||role==='opm'; }
 function isApSub(tab){ return AP_SUBS.some(s=>s[0]===tab) || tab==='vault'; }
 function apSubsFor(role){ return role==='admin'? AP_SUBS.concat([['vault','الخزنة']]) : AP_SUBS; }
@@ -1598,11 +1602,11 @@ function navOn(id){ return S.tab===id || (id==='adminpanel' && isApStaff(S.profi
 function allowedTabIds(role){ const ids=tabsForRole(role).map(t=>t[0]); return isApStaff(role)? ids.concat(apSubsFor(role).map(s=>s[0])) : ids; }
 function renderAdminPanel(){
   return `<div class="card"><p style="font-size:13px;color:var(--text-dim);margin:0 0 12px;">لوحة الإدارة: كل أدوات الإعداد والمتابعة في مكان واحد.</p>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">${apSubsFor(S.profile&&S.profile.role).map(([id,label])=>`<button class="ghost-btn" data-tab="${id}" style="justify-content:center;padding:16px 10px;font-weight:800;">${ICON[TAB_ICON[id]]?ICON[TAB_ICON[id]](18):''} ${esc(label)}</button>`).join('')}</div></div>`;
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">${apSubsFor(S.profile&&S.profile.role).map(([id,label])=>`<button class="ghost-btn" data-tab="${id}" style="justify-content:center;padding:16px 10px;font-weight:800;">${ICON[TAB_ICON[id]]?ICON[TAB_ICON[id]](18):''} ${esc(label)}${chgBadge(id)}</button>`).join('')}</div></div>`;
 }
 function apSubnav(){
   if(!(S.profile && isApStaff(S.profile.role) && isApSub(S.tab))) return '';
-  return `<div class="pill-group" style="margin-bottom:14px;"><button class="pill" data-tab="adminpanel">‹ Admin Panel</button>${apSubsFor(S.profile.role).map(([id,label])=>`<button class="pill${S.tab===id?' active':''}" data-tab="${id}">${esc(label)}</button>`).join('')}</div>`;
+  return `<div class="pill-group" style="margin-bottom:14px;"><button class="pill" data-tab="adminpanel">‹ Admin Panel</button>${apSubsFor(S.profile.role).map(([id,label])=>`<button class="pill${S.tab===id?' active':''}" data-tab="${id}">${esc(label)}${chgBadge(id)}</button>`).join('')}</div>`;
 }
 
 /* ============================= ROLE → TABS ============================= */
@@ -2517,11 +2521,11 @@ function render(){
   if(!S.profile){ app.innerHTML = `<div style="padding:60px;text-align:center;">جارِ التحميل...</div>`; return; }
   const tabs = tabsForRole(S.profile.role);
   if(!S.tab || !allowedTabIds(S.profile.role).includes(S.tab)) S.tab = tabs.length?tabs[0][0]:null;
-  const tabChanged = S._renderedTab!==S.tab; S._renderedTab=S.tab;
+  const tabChanged = S._renderedTab!==S.tab; S._renderedTab=S.tab; if(tabChanged) chgMarkSeen(S.tab);
   app.innerHTML = `
     ${renderTopbar()}
     <div class="shell">
-      <div class="sidebar">${tabs.map(([id,label])=>`<button data-tab="${id}" class="${navOn(id)?'active':''}">${ICON[TAB_ICON[id]]?ICON[TAB_ICON[id]](16):''}<span>${esc(label)}</span></button>`).join('')}</div>
+      <div class="sidebar">${tabs.map(([id,label])=>`<button data-tab="${id}" class="${navOn(id)?'active':''}">${ICON[TAB_ICON[id]]?ICON[TAB_ICON[id]](16):''}<span>${esc(label)}</span>${chgBadge(id)}</button>`).join('')}</div>
       <div class="content${tabChanged?' tab-enter':''}" id="tab-body">${(S.profile.role==='supervisor' && S.tab==='today') ? '' : renderGreeting()}${renderPageHead(tabs)}${renderTabBody()}</div>
     </div>
     ${renderBottomNav(tabs)}
@@ -2733,6 +2737,7 @@ function renderTabBodyInner(){
     case 'sideservices': return renderSideServices();
     case 'verify': return renderVerify();
     case 'logs': return renderLogs();
+    case 'opmlog': return renderOpmLog();
     case 'orders': return renderOrders();
     case 'pest': return renderPest();
     case 'facade': return renderFacade();
@@ -2763,6 +2768,7 @@ function bindTabEvents(){
     case 'sideservices': bindSideServices(); break;
     case 'verify': if(!(S.profile&&S.profile.role==='opm_sv')) bindVerify(); break;
     case 'logs': bindLogs(); break;
+    case 'opmlog': bindOpmLog(); break;
     case 'orders': bindOrders(); break;
     case 'pest': bindPest(); break;
     case 'facade': bindFacade(); break;
@@ -5768,6 +5774,61 @@ function audFiltered(){
     if(q){ const hay=(audWhoPlain(r)+' '+audText(r)+' '+(r.row_label||'')+' '+audChanges(r).map(d=>d.f+' '+(d.n||'')+' '+(d.o||'')).join(' ')).toLowerCase(); if(!hay.includes(q)) return false; }
     return true;
   }).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+}
+
+/* =================== سجل مشرفي OPM (للأدمن وOPM): مين عمل إيه، وإيه اللي وصله ومخدش فيه قرار =================== */
+Object.assign(S,{ opmlog:{ days:7, loaded:false, busy:false, err:'', rows:[], due:[], sv:'' } });
+async function opmLogLoad(){
+  const L=S.opmlog; if(L.busy) return; L.busy=true; L.err='';
+  try{
+    const from=taskDateAgo(L.days);
+    const [rows,due]=await Promise.all([
+      fmAllRows(()=>sb.from('opm_reviews').select('id,kind,ref_id,date,status,note,decided_by,decided_by_name,decided_at').gte('date',from).order('decided_at',{ascending:false})),
+      sb.from('opm_due').select('kind,ref_id,title,body,due_at,alerted') ]);
+    L.rows=rows||[]; L.due=(due&&due.data)||[]; L.loaded=true;
+  }catch(e){ L.err=String(e&&e.message||e); }
+  L.busy=false; render();
+}
+function opmLogRef(x){
+  if(x.kind==='task'||x.kind==='task_missed'||x.kind==='task_reclosed'){ const r=(S.taskRuns||[]).find(y=>y.id===x.ref_id); const l=r&&(S.taskLists||[]).find(y=>y.id===r.list_id); return l?l.name:'مهمة مجدولة'; }
+  return x.title||'';
+}
+function renderOpmLog(){
+  if(!(S.profile&&isApStaff(S.profile.role))) return '';
+  const L=S.opmlog; if(!L.loaded&&!L.busy&&!L.err) opmLogLoad();
+  const KL={ task:'اعتماد مهمة من المشرف الأول', task_missed:'مهمة وقتها خلص', task_reclosed:'اتقفلت تاني بدون حل', pest:'مكافحة', facade_work:'واجهات', facade_order:'واجهات (أوردر)', attendance:'حضور', pest_sched:'مكافحة يومية', svc_item:'بند واجهات/مخلفات', waste:'رفع مخلفات' };
+  const SL={ approved:['✅ مطابق','var(--mint,#2a9d6f)'], returned:['🔓 رفض وإعادة فتح/رجوع','var(--amber,#d98c00)'], rejected:['❌ مرفوض نهائي','var(--coral)'], reclosed:['🔁 اتقفلت تاني — خصم مضاعف','var(--coral)'] };
+  const svs=(S.users||[]).filter(u=>u.role==='opm_sv');
+  const rows=(L.rows||[]).filter(x=>!L.sv||x.decided_by===L.sv);
+  const overdue=(L.due||[]).filter(d=>new Date(d.due_at).getTime()<Date.now());
+  const waiting=(L.due||[]).filter(d=>new Date(d.due_at).getTime()>=Date.now());
+  const per=svs.map(u=>{ const mine=(L.rows||[]).filter(x=>x.decided_by===u.id); return { u, n:mine.length, ok:mine.filter(x=>x.status==='approved').length, back:mine.filter(x=>x.status==='returned').length, rej:mine.filter(x=>x.status==='rejected').length }; });
+  const when=iso=>iso? (audCairoDate(iso)+' '+audCairoTime(iso)) : '';
+  return `<div class="card" style="margin-bottom:14px;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
+      <div class="form-row" style="margin:0;"><label>المدة</label><select id="opl-days">${[1,3,7,14,30].map(n=>`<option value="${n}" ${L.days===n?'selected':''}>${n===1?'النهارده':'آخر '+n+' يوم'}</option>`).join('')}</select></div>
+      <div class="form-row" style="margin:0;"><label>المشرف</label><select id="opl-sv"><option value="">الكل</option>${svs.map(u=>`<option value="${esc(u.id)}" ${L.sv===u.id?'selected':''}>${esc(plainName(u.id))}</option>`).join('')}</select></div>
+      <button class="ghost-btn" id="opl-reload">تحديث</button>
+    </div>
+    ${L.busy?'<p style="color:var(--text-dim);font-size:13px;margin:10px 0 0;">جارٍ التحميل...</p>':''}
+    ${L.err?`<p style="color:var(--coral);font-size:13px;margin:10px 0 0;">تعذّر التحميل: ${esc(L.err)}</p>`:''}
+  </div>
+  <div class="stat-row" style="margin-bottom:14px;">${per.map(x=>`<div class="stat blue"><div class="num">${x.n}</div><div class="lbl">${esc(plainName(x.u.id))}<br><span style="font-size:11px;">✅ ${x.ok} · 🔓 ${x.back} · ❌ ${x.rej}</span></div></div>`).join('')||'<div class="card">مفيش مشرفي OPM متسجلين.</div>'}
+    <div class="stat ${overdue.length?'coral':'mint'}"><div class="num">${overdue.length}</div><div class="lbl">وصلته ومخدش فيها قرار</div></div>
+    <div class="stat amber"><div class="num">${waiting.length}</div><div class="lbl">مستنية قراره دلوقتي</div></div></div>
+  ${overdue.length?`<div class="section-title"><h2>⏰ وصلت لمشرف OPM ومخدش فيها قرار (${overdue.length})</h2></div>${overdue.map(d=>`<div class="card" style="margin-bottom:8px;padding:10px;border-color:var(--coral);font-size:13px;"><b>${esc(KL[d.kind]||d.kind)}</b> — ${esc(d.title||'')}<div style="color:var(--text-dim);font-size:12px;margin-top:2px;">${esc(d.body||'')} · المهلة خلصت ${esc(when(d.due_at))}</div></div>`).join('')}`:''}
+  ${waiting.length?`<div class="section-title"><h2>⏱ مستنية قراره (${waiting.length})</h2></div>${waiting.map(d=>`<div class="card" style="margin-bottom:8px;padding:10px;font-size:13px;"><b>${esc(KL[d.kind]||d.kind)}</b> — ${esc(d.title||'')}<div style="color:var(--text-dim);font-size:12px;margin-top:2px;">المهلة لحد ${esc(when(d.due_at))}</div></div>`).join('')}`:''}
+  <div class="section-title"><h2>القرارات (${rows.length})</h2></div>
+  ${rows.length? rows.slice(0,400).map(x=>{ const st=SL[x.status]||[x.status,'var(--text-dim)']; const ref=opmLogRef(x);
+    return `<div class="card" style="margin-bottom:8px;padding:10px;font-size:13px;"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b>${esc(KL[x.kind]||x.kind)}${ref?' — '+esc(ref):''}</b><span style="color:${st[1]};font-weight:800;">${st[0]}</span></div>
+      <div style="color:var(--text-dim);font-size:12px;margin-top:3px;">${esc(x.decided_by_name||'النظام')} · ${esc(when(x.decided_at))} · تاريخ البند ${esc(x.date||'')}</div>${x.note?`<div style="margin-top:4px;font-size:12.5px;">السبب: ${esc(x.note)}</div>`:''}</div>`; }).join('') : '<div class="empty-state">مفيش قرارات في المدة دي.</div>'}
+  <p style="font-size:11.5px;color:var(--text-dim);line-height:1.8;margin-top:10px;">القرارات بتتسجل من الداتا بيز نفسها. "وصلته ومخدش فيها قرار" = بنود مهلتها (30 دقيقة) خلصت.</p>`;
+}
+function bindOpmLog(){
+  const g=id=>document.getElementById(id), L=S.opmlog;
+  if(g('opl-days')) g('opl-days').onchange=()=>{ L.days=+g('opl-days').value||7; L.loaded=false; L.err=''; render(); };
+  if(g('opl-sv')) g('opl-sv').onchange=()=>{ L.sv=g('opl-sv').value; render(); };
+  if(g('opl-reload')) g('opl-reload').onclick=()=>{ L.loaded=false; L.err=''; render(); };
 }
 function renderLogs(){
   if(!fvAdm()) return '';
@@ -8775,7 +8836,7 @@ async function bootApp(){
   startUrgentPoll();
   startTimerTick();
   await loadNotifications(true);
-  startNotifPoll(); startDistPoll(); startSvcPoll();
+  startNotifPoll(); startDistPoll(); startSvcPoll(); startChgPoll();
   ensurePushSubscription();
   if(_pendingNtf){ markNotifReadByTag(_pendingNtf); }
   if(_pendingTab||_pendingNtf){ if(_pendingTab) S.tab=notifTarget(_pendingTab)||S.tab; try{ history.replaceState(null,'',location.pathname); }catch(e){} }
@@ -9022,10 +9083,44 @@ document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState=
 
 /* ============================= v5: mobile app-like navigation + card tables ============================= */
 function menuIcon(sz){ return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`; }
+
+/* =================== عدّادات التغييرات الحمرا جنب التابات (أدمن وOPM بس) =================== */
+const CHG_TAB={ delivery_units:'deliveries', unit_notes:'deliveries', paid_service_orders:'orders', side_service_units:'sideservices', task_lists:'tasks', task_items:'tasks', task_runs:'tasks', task_run_items:'tasks', pest_control_requests:'pest', pest_schedule_rows:'pest', pest_schedule_done:'pest', svc_lists:'facade', svc_items:'facade', facade_works:'facade', waste_removal_jobs:'waste', attendance_records:'attendance', attendance_edit_requests:'attendance', hk_zone_assignments:'distribution', hk_supervisor_assignments:'distribution', hk_labor_distribution:'distribution', hk_worker_counts:'distribution', daily_presence:'distribution', verify_sessions:'verify', verify_checks:'verify', client_violations:'violations', complaints:'complaints', urgent_tasks:'urgent', emergency_alerts:'emergency', suppliers:'suppliers', supplier_kpi:'suppliers', supplier_invoices:'suppliers', profiles:'users', opm_reviews:'opmlog' };
+S.chg={ rows:[], counts:{}, loaded:false };
+function chgKey(){ return 'zw_chg_seen_'+(S.session&&S.session.user?S.session.user.id:''); }
+function chgSeen(){ try{ const o=JSON.parse(localStorage.getItem(chgKey())||'null'); if(o&&o.init) return o; }catch(e){} const o={ init:new Date().toISOString(), tabs:{} }; try{ localStorage.setItem(chgKey(),JSON.stringify(o)); }catch(e){} return o; }
+function chgOn(){ return !!(S.profile&&isApStaff(S.profile.role)); }
+function chgRecount(){
+  const seen=chgSeen(), me=S.session&&S.session.user&&S.session.user.id, c={};
+  (S.chg.rows||[]).forEach(r=>{ const tab=CHG_TAB[r.table_name]; if(!tab||r.user_id===me) return; const since=seen.tabs[tab]||seen.init; if(r.at>since) c[tab]=(c[tab]||0)+1; });
+  S.chg.counts=c;
+}
+async function chgLoad(){
+  if(!chgOn()||!S.session||document.visibilityState!=='visible') return;
+  try{
+    const seen=chgSeen(); const times=[seen.init].concat(Object.values(seen.tabs)); const since=times.sort()[0];
+    const {data,error}=await sb.from('audit_log').select('table_name,at,user_id').gt('at',since).order('at',{ascending:false}).limit(1500);
+    if(error) return;
+    const sig=(data||[]).length+'|'+((data||[])[0]&&data[0].at); const changed=sig!==S.chg.sig; S.chg.sig=sig;
+    S.chg.rows=data||[]; S.chg.loaded=true; chgRecount();
+    if(changed && !S.modal && !hasUnsavedInput()) render();
+  }catch(e){}
+}
+function chgMarkSeen(tab){
+  if(!chgOn()||!tab) return; const seen=chgSeen(); seen.tabs[tab]=new Date().toISOString();
+  try{ localStorage.setItem(chgKey(),JSON.stringify(seen)); }catch(e){} chgRecount();
+}
+function chgBadge(id){
+  if(!chgOn()) return ''; let n=S.chg.counts[id]||0;
+  if(id==='adminpanel') n=apSubsFor(S.profile.role).reduce((a,x)=>a+(S.chg.counts[x[0]]||0),0);
+  if(!n||S.tab===id) return '';
+  return `<span class="chg-badge">${n>99?'99+':n}</span>`;
+}
+function startChgPoll(){ if(window.__chgPoll||!chgOn()) return; window.__chgPoll=setInterval(chgLoad,180000); chgLoad(); }
 function renderBottomNav(tabs){
   const many=tabs.length>5; const primary=many? tabs.slice(0,4) : tabs;
   const short=l=>{ l=(getLang()==='en')?trText(String(l)):l; return l.length>11 ? l.slice(0,10)+'…' : l; };
-  const btn=([id,label])=>`<button data-tab="${id}" class="${navOn(id)?'active':''}">${ICON[TAB_ICON[id]]?ICON[TAB_ICON[id]](20):''}<span>${esc(short(label))}</span></button>`;
+  const btn=([id,label])=>`<button data-tab="${id}" class="${navOn(id)?'active':''}">${ICON[TAB_ICON[id]]?ICON[TAB_ICON[id]](20):''}<span>${esc(short(label))}</span>${chgBadge(id)}</button>`;
   const moreActive = many && !primary.some(t=>navOn(t[0]));
   return `<nav class="bottom-nav">${primary.map(btn).join('')}${many?`<button id="more-btn" class="${moreActive?'active':''}">${menuIcon(20)}<span>المزيد</span></button>`:''}</nav>`;
 }
@@ -9033,7 +9128,7 @@ function renderDrawer(tabs){
   return `<div class="drawer-bg" id="drawer-bg"></div>
   <aside class="drawer" id="drawer">
     <div class="drawer-head"><div><div style="font-weight:900;font-size:15px;">${esc(myName())}</div><div style="font-size:12px;opacity:.85;margin-top:2px;">${esc(ROLE_LABEL[S.profile.role]||'')}</div></div><button id="drawer-close" class="tb-menu" style="display:inline-flex;">✕</button></div>
-    <div class="drawer-list">${tabs.map(([id,label])=>`<button data-tab="${id}" class="${navOn(id)?'active':''}">${ICON[TAB_ICON[id]]?ICON[TAB_ICON[id]](20):''}<span>${esc(label)}</span></button>`).join('')}</div>
+    <div class="drawer-list">${tabs.map(([id,label])=>`<button data-tab="${id}" class="${navOn(id)?'active':''}">${ICON[TAB_ICON[id]]?ICON[TAB_ICON[id]](20):''}<span>${esc(label)}</span>${chgBadge(id)}</button>`).join('')}</div>
     <div class="drawer-foot"><button class="ghost-btn" data-lang-toggle style="width:100%;justify-content:center;margin-bottom:8px;gap:8px;"><b>${langBtnHtml()}</b> <span>${getLang()==='en'?'العربية':'English'}</span></button><button class="ghost-btn" data-theme-toggle style="width:100%;justify-content:center;margin-bottom:8px;gap:8px;">${themeIconHtml()} <span>${getTheme()==='dark'?'المظهر الفاتح':'المظهر الداكن'}</span></button><button class="ghost-btn danger" id="drawer-logout" style="width:100%;justify-content:center;">تسجيل الخروج</button></div>
   </aside>`;
 }
