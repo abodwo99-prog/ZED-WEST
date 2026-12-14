@@ -2969,8 +2969,7 @@ function opmCardHtml(kind,ref,title,lines,acceptLbl,rejectLbl){
   if(d) lines=lines.concat([opmDueLine(d)]);
   return `<div class="card" style="margin-bottom:10px;padding:12px;${locked?'opacity:.75;':''}"><div style="font-weight:900;font-size:14px;margin-bottom:4px;">${title}</div>
     <div style="font-size:12.5px;color:var(--text-dim);line-height:1.9;">${lines.filter(Boolean).join('<br>')}</div>
-    ${locked?'':`<div style="display:flex;gap:8px;margin-top:10px;"><button class="primary-btn" data-opm-ok="${esc(kind)}|${esc(encodeURIComponent(ref))}" style="flex:1;justify-content:center;">✅ ${acceptLbl}</button><button class="ghost-btn danger" data-opm-no="${esc(kind)}|${esc(encodeURIComponent(ref))}|${esc(title.replace(/<[^>]*>/g,''))}" style="flex:1;justify-content:center;">❌ ${rejectLbl}</button></div>`}
-    ${(!locked && S.profile && isApStaff(S.profile.role) && ['task','task_missed'].includes(kind))?opmExtBtn(ref,title):''}</div>`;
+    ${locked?'':`<div style="display:flex;gap:8px;margin-top:10px;"><button class="primary-btn" data-opm-ok="${esc(kind)}|${esc(encodeURIComponent(ref))}" style="flex:1;justify-content:center;">✅ ${acceptLbl}</button><button class="ghost-btn danger" data-opm-no="${esc(kind)}|${esc(encodeURIComponent(ref))}|${esc(title.replace(/<[^>]*>/g,''))}" style="flex:1;justify-content:center;">❌ ${rejectLbl}</button></div>`}</div>`;
 }
 function renderOpmSvHome(){
   const P=opmPending(), today=S.today, dayLbl=new Date().toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'});
@@ -3021,11 +3020,11 @@ async function refreshOpmSv(full){
   }catch(e){ console.warn('refreshOpmSv',e); }
   if(full || (!S.modal && !hasUnsavedInput())) render();
 }
-function opmExtBtn(ref,title){ return `<button class="ghost-btn" data-opm-ext="${esc(encodeURIComponent(ref))}|${esc(String(title).replace(/<[^>]*>/g,''))}" style="width:100%;justify-content:center;margin-top:8px;">⏱ زوّد وقت وافتحها للسنيور (أدهم مايأكدش)</button>`; }
+function opmExtBtn(ref,title){ return `<button class="ghost-btn" data-opm-ext="${esc(encodeURIComponent(ref))}|${esc(String(title).replace(/<[^>]*>/g,''))}" style="width:100%;justify-content:center;margin-top:8px;">⏱ زوّد وقت وافتحها للسنيور وألغي الخصم المضاعف</button>`; }
 function renderOpmExtend(){
   const m=S.modal;
   return modalWrap('زوّد وقت — '+m.title, `
-    <p style="font-size:12.5px;color:var(--text-dim);line-height:1.9;margin-top:0;">المهمة بتتفتح تاني للمشرف والمشرف الأول بالوقت اللي تحدده. <b>مشرف OPM مش هيعتمد ولا يأكد حاجة</b> على المهمة دي، هيجيله إشعار بس إنك زوّدت الوقت.</p>
+    <p style="font-size:12.5px;color:var(--text-dim);line-height:1.9;margin-top:0;">المهمة بتتفتح تاني للمشرف والمشرف الأول بالوقت اللي تحدده، و<b>الخصم المضاعف بيتلغى</b> ويرجع عادي. <b>مشرف OPM مش هيعتمد ولا يأكد حاجة</b> على المهمة دي، هيجيله إشعار بس إنك زوّدت الوقت.</p>
     <div class="form-row"><label>الوقت الزيادة</label><select id="ope-min">${[15,30,45,60,90,120].map(n=>`<option value="${n}" ${(m.min||30)===n?'selected':''}>${n} دقيقة</option>`).join('')}</select></div>
     <div class="form-row"><label>ملاحظة (اختياري)</label><textarea id="ope-note" rows="2" placeholder="سبب التزويد">${esc(m.note||'')}</textarea></div>
     <button class="primary-btn" style="width:100%;justify-content:center;" id="ope-go">⏱ تأكيد — زوّد الوقت وافتحها</button>`);
@@ -5833,7 +5832,7 @@ function renderOpmLog(){
   const T=iso=>iso? audCairoTime(iso):'', D=iso=>iso? audCairoDate(iso):'';
   const agoMin=iso=>Math.max(0,Math.round((Date.now()-new Date(iso).getTime())/60000));
   const sentence=x=>{ const who=x.decided_by_name||'النظام', what=esc(opmLogRef(x)||KL[x.kind]||x.kind);
-    if(x.kind==='task_admin_ext') return {c:'var(--blue,#3b6fb6)',t:'⏱ زوّد وقت',s:`${esc(who)} زوّد «${what}» ${esc(x.note||'')} وفتحها للسنيور — مشرف OPM جاله إشعار للعلم بس.`};
+    if(x.kind==='task_admin_ext') return {c:'var(--blue,#3b6fb6)',t:'⏱ زوّد وقت',s:`${esc(who)} زوّد «${what}» ${esc(x.note||'')} وفتحها للسنيور وألغى الخصم المضاعف — مشرف OPM جاله إشعار للعلم بس.`};
     if(x.status==='reclosed') return {c:'var(--coral)',t:'🔁 اتقفلت تاني بدون حل — خصم مضاعف',s:`«${what}» اتفتحت من مشرف OPM وعدّى الوقت ومحدش قفلها.`};
     if(x.kind==='task_missed'||x.kind==='task'){
       if(x.status==='approved') return {c:'var(--mint,#2a9d6f)',t:'✅ مطابق',s:`${esc(who)} اعتمد «${what}»${x.kind==='task_missed'?' — اتقفلت بالوقت وبتتخصم على مورد الخدمة':''}.`};
@@ -5859,10 +5858,10 @@ function renderOpmLog(){
   <div class="section-title"><h2>⏰ فات وقت مشرف OPM ومخدش قرار — القرار ليك ولـOPM ${overdue.length?`<span style="background:var(--coral);color:#fff;border-radius:10px;padding:0 8px;font-size:12px;">${overdue.length}</span>`:''}</h2></div>
   ${overdue.length? overdue.map(cardFor).join('') : '<div class="card" style="margin-bottom:12px;color:var(--text-dim);font-size:13px;">مفيش بنود فات وقتها ✅</div>'}
   <div class="section-title"><h2>⏱ مع مشرف OPM دلوقتي (جوه المهلة)</h2></div>
-  ${waiting.length? waiting.map(d=>`<div class="card" style="margin-bottom:8px;padding:12px;font-size:13px;"><b>${esc(d.title||KL[d.kind]||d.kind)}</b><div style="color:var(--text-dim);font-size:12.5px;margin-top:3px;line-height:1.8;">${esc(d.body||'')}<br><span data-opm-due="${esc(d.due_at)}" style="color:var(--amber);font-weight:800;">⏱ المهلة لحد ${esc(T(d.due_at))} — لو عدّت بتظهر فوق ليك ولـOPM</span></div>${['task','task_missed'].includes(d.kind)?opmExtBtn(d.ref_id,d.title||''):''}</div>`).join('') : '<div class="card" style="margin-bottom:12px;color:var(--text-dim);font-size:13px;">مفيش حاجة عند مشرف OPM دلوقتي.</div>'}
+  ${waiting.length? waiting.map(d=>`<div class="card" style="margin-bottom:8px;padding:12px;font-size:13px;"><b>${esc(d.title||KL[d.kind]||d.kind)}</b><div style="color:var(--text-dim);font-size:12.5px;margin-top:3px;line-height:1.8;">${esc(d.body||'')}<br><span data-opm-due="${esc(d.due_at)}" style="color:var(--amber);font-weight:800;">⏱ المهلة لحد ${esc(T(d.due_at))} — لو عدّت بتظهر فوق ليك ولـOPM</span></div></div>`).join('') : '<div class="card" style="margin-bottom:12px;color:var(--text-dim);font-size:13px;">مفيش حاجة عند مشرف OPM دلوقتي.</div>'}
   <div class="section-title"><h2>اللي اتعمل (${rowsAll.length})</h2></div>
   ${Object.keys(days).sort().reverse().map(k=>`<div style="font-weight:900;font-size:13px;margin:12px 0 6px;color:var(--text-dim);">${esc(D(k+'T12:00:00Z'))}</div>`+days[k].map(x=>{ const t=sentence(x);
-    return `<div class="card" style="margin-bottom:8px;padding:12px;border-inline-start:4px solid ${t.c};"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b style="color:${t.c};">${t.t}</b><span style="color:var(--text-dim);font-size:12px;">${esc(T(x.decided_at))}</span></div><div style="font-size:13px;margin-top:4px;line-height:1.9;">${t.s}</div>${x.note?`<div style="margin-top:4px;font-size:12.5px;background:var(--sand,#f3efe6);border-radius:8px;padding:6px 8px;">السبب: ${esc(x.note)}</div>`:''}</div>`; }).join('')).join('') || '<div class="empty-state">مفيش قرارات في المدة دي.</div>'}`;
+    return `<div class="card" style="margin-bottom:8px;padding:12px;border-inline-start:4px solid ${t.c};"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b style="color:${t.c};">${t.t}</b><span style="color:var(--text-dim);font-size:12px;">${esc(T(x.decided_at))}</span></div><div style="font-size:13px;margin-top:4px;line-height:1.9;">${t.s}</div>${x.note?`<div style="margin-top:4px;font-size:12.5px;background:var(--sand,#f3efe6);border-radius:8px;padding:6px 8px;">السبب: ${esc(x.note)}</div>`:''}${(x.kind==='task_reclosed'&&x.date===S.today)?opmExtBtn(x.ref_id,opmLogRef(x)||'مهمة'):''}</div>`; }).join('')).join('') || '<div class="empty-state">مفيش قرارات في المدة دي.</div>'}`;
 }
 function bindOpmLog(){
   const g=id=>document.getElementById(id), L=S.opmlog;
