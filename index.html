@@ -659,6 +659,8 @@ html[data-theme="light"]{--bar:#5b7db5;--bar-2:#6f8fc6;--on-bar:#ffffff;--bar-gl
 .bottom-nav button{position:relative;}
 .bottom-nav button .chg-badge{position:absolute;top:2px;inset-inline-start:calc(50% + 4px);margin:0;}
 .pill .chg-badge,.ghost-btn .chg-badge{margin-inline-start:6px;}
+@keyframes chgGlow{0%,100%{box-shadow:0 0 0 2px rgba(255,140,40,.55),0 0 10px rgba(255,140,40,.25);}50%{box-shadow:0 0 0 3px rgba(255,140,40,.85),0 0 24px rgba(255,140,40,.55);}}
+.chg-glow{animation:chgGlow 1.6s ease-in-out 4;box-shadow:0 0 0 2px rgba(255,140,40,.55),0 0 12px rgba(255,140,40,.3)!important;background-image:linear-gradient(rgba(255,150,50,.10),rgba(255,150,50,.10));}
 </style>
 </head>
 <body>
@@ -2521,7 +2523,7 @@ function render(){
   if(!S.profile){ app.innerHTML = `<div style="padding:60px;text-align:center;">جارِ التحميل...</div>`; return; }
   const tabs = tabsForRole(S.profile.role);
   if(!S.tab || !allowedTabIds(S.profile.role).includes(S.tab)) S.tab = tabs.length?tabs[0][0]:null;
-  const tabChanged = S._renderedTab!==S.tab; S._renderedTab=S.tab; if(tabChanged) chgMarkSeen(S.tab);
+  const tabChanged = S._renderedTab!==S.tab; S._renderedTab=S.tab; if(tabChanged){ S.chgFresh=chgFreshFor(S.tab); S.chgScrolled=false; chgMarkSeen(S.tab); }
   app.innerHTML = `
     ${renderTopbar()}
     <div class="shell">
@@ -2939,12 +2941,12 @@ function opmPending(){
   const out={ tasks:[], att:[], pest:[], facade:[], missed:(S.opmDue||[]).filter(d=>d.kind==='task_missed').sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at))), daily:(S.opmDue||[]).filter(d=>['pest_sched','svc_item','waste'].includes(d.kind)).sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at))) }, from2=taskDateAgo(2), from7=taskDateAgo(7);
   (S.taskRuns||[]).forEach(r=>{ if(r.status!=='completed'||r.date<OPMSV_FROM||r.date<from2) return;
     const l=(S.taskLists||[]).find(x=>x.id===r.list_id); if(!l) return; const lr=opmLast('task',r.id);
-    if(!lr || lr.status==='returned') out.tasks.push({ r, l }); });
+    if(!lr) out.tasks.push({ r, l }); });
   out.tasks.sort((a,b)=>String(a.l.close_time||'99:99').localeCompare(String(b.l.close_time||'99:99')));
   (S.attendance||[]).forEach(a=>{ if(a.date<OPMSV_FROM) return; const u=(S.users||[]).find(x=>x.id===a.entered_by); if(!u||u.role!=='hk_admin') return; if(!opmLast('attendance',String(a.id))) out.att.push(a); });
-  (S.pest||[]).forEach(q=>{ if(q.status!=='completed'||q.scheduled_date<OPMSV_FROM||q.scheduled_date<from7) return; const lr=opmLast('pest',q.id); if(!lr||lr.status==='returned') out.pest.push(q); });
-  (S.facade||[]).forEach(f=>{ if(f.status!=='completed'||f.date<OPMSV_FROM||f.date<from7) return; const lr=opmLast('facade_work',f.id); if(!lr||lr.status==='returned') out.facade.push({ kind:'facade_work', x:f }); });
-  (S.orders||[]).forEach(o=>{ if(o.order_type!=='facade_cleaning'||o.status!=='completed'||!orderApproved(o)||o.scheduled_date<OPMSV_FROM||o.scheduled_date<from7) return; const lr=opmLast('facade_order',o.id); if(!lr||lr.status==='returned') out.facade.push({ kind:'facade_order', x:o }); });
+  (S.pest||[]).forEach(q=>{ if(q.status!=='completed'||q.scheduled_date<OPMSV_FROM||q.scheduled_date<from7) return; const lr=opmLast('pest',q.id); if(!lr) out.pest.push(q); });
+  (S.facade||[]).forEach(f=>{ if(f.status!=='completed'||f.date<OPMSV_FROM||f.date<from7) return; const lr=opmLast('facade_work',f.id); if(!lr) out.facade.push({ kind:'facade_work', x:f }); });
+  (S.orders||[]).forEach(o=>{ if(o.order_type!=='facade_cleaning'||o.status!=='completed'||!orderApproved(o)||o.scheduled_date<OPMSV_FROM||o.scheduled_date<from7) return; const lr=opmLast('facade_order',o.id); if(!lr) out.facade.push({ kind:'facade_order', x:o }); });
   return out;
 }
 function opmLeftTxt(l){
@@ -2996,7 +2998,7 @@ function renderOpmSvHome(){
    + sec('②','تأكيد أعداد الحضور اليومي (من إداري HK)',P.att.length,attHtml,'مفيش أعداد حضور مستنية تأكيدك.')
    + sec('③','أعمال مكافحة الحشرات المنتهية — اعتماد بالتنسيق مع الفني',P.pest.length,pestHtml,'مفيش أعمال مكافحة مستنية اعتمادك.')
    + sec('④','أعمال نظافة الواجهات المنتهية — اعتماد بالتنسيق مع الفني',P.facade.length,facHtml,'مفيش أعمال واجهات مستنية اعتمادك.')
-   + sec('⑤','بنود اتقفلت (مكافحة يومية / واجهات / مخلفات) — قابل المشرف وأكّد (45 دقيقة لكل بند)',P.daily.length,dailyHtml,'مفيش بنود مستنية تأكيدك.')
+   + sec('⑤','بنود اتقفلت (مكافحة يومية / واجهات / مخلفات) — قابل المشرف وأكّد (ساعة لكل بند)',P.daily.length,dailyHtml,'مفيش بنود مستنية تأكيدك.')
    + `<div class="section-title"><h2>⑥ للعلم فقط — النهارده</h2></div><div class="stat-row"><div class="stat mint"><div class="num">${dlDone}/${dl.length}</div><div class="lbl">وحدات تسليم منتهية</div></div><div class="stat blue"><div class="num">${odDone}/${od.length}</div><div class="lbl">خدمة مدفوعة منتهية</div></div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">${['orders','deliveries','pest','facade','attendance','violations'].map(t=>`<button class="ghost-btn" data-tab="${t}">${esc((tabsForRole('opm_sv').find(x=>x[0]===t)||[])[1]||t)}</button>`).join('')}</div>`
    + orgHtml
@@ -8262,6 +8264,7 @@ function bindModalEvents(){
   bindOrdXl();
   bindCsat();
   bindOpmReject();
+  chgGlow();
   bindPsNot();
   bindEoy();
   const addKpiBtn=document.getElementById('add-kpi-btn');
@@ -9115,12 +9118,30 @@ async function chgLoad(){
   if(!chgOn()||!S.session||document.visibilityState!=='visible') return;
   try{
     const seen=chgSeen(); const times=[seen.init].concat(Object.values(seen.tabs)); const since=times.sort()[0];
-    const {data,error}=await sb.from('audit_log').select('table_name,at,user_id').gt('at',since).order('at',{ascending:false}).limit(1500);
+    const {data,error}=await sb.from('audit_log').select('table_name,at,user_id,row_id,row_label,parent_id').gt('at',since).order('at',{ascending:false}).limit(1500);
     if(error) return;
     const sig=(data||[]).length+'|'+((data||[])[0]&&data[0].at); const changed=sig!==S.chg.sig; S.chg.sig=sig;
     S.chg.rows=data||[]; S.chg.loaded=true; chgRecount();
     if(changed && !S.modal && !hasUnsavedInput()) render();
   }catch(e){}
+}
+/* أول ما أفتح شاشة عليها عدّاد أحمر: العناصر اللي اتغيرت تنوّر برتقالي خفيف مرة واحدة؛ لما أطلع وأرجع تروح */
+function chgFreshFor(tab){
+  if(!chgOn()||!tab) return null; const seen=chgSeen(), me=S.session&&S.session.user&&S.session.user.id, since=seen.tabs[tab]||seen.init;
+  const rows=(S.chg.rows||[]).filter(r=>CHG_TAB[r.table_name]===tab&&r.user_id!==me&&r.at>since);
+  if(!rows.length) return null;
+  const ids=new Set(), labels=new Set();
+  rows.forEach(r=>{ if(r.row_id) ids.add(String(r.row_id)); if(r.parent_id) ids.add(String(r.parent_id)); const l=String(r.row_label||'').trim(); if(l.length>=2&&l.length<=80) labels.add(l); });
+  return { ids, labels };
+}
+function chgGlow(){
+  const f=S.chgFresh; const body=document.getElementById('tab-body'); if(!f||!body) return;
+  const cands=[...body.querySelectorAll('.card,tr,li,.stat')].filter(el=>(el.textContent||'').length<1500);
+  const hit=el=>{ const t=el.textContent||''; for(const l of f.labels) if(t.includes(l)) return true;
+    for(const id of f.ids){ if(el.getAttribute('data-id')===id||el.getAttribute('data-ref')===id||el.querySelector('[data-id="'+CSS.escape(id)+'"],[data-ref="'+CSS.escape(id)+'"]')) return true; } return false; };
+  const hits=cands.filter(hit).filter((el,_,arr)=>!arr.some(o=>o!==el&&el.contains(o))).slice(0,60);
+  hits.forEach(el=>el.classList.add('chg-glow'));
+  if(hits.length&&!S.chgScrolled){ S.chgScrolled=true; try{ hits[0].scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} }
 }
 function chgMarkSeen(tab){
   if(!chgOn()||!tab) return; const seen=chgSeen(); seen.tabs[tab]=new Date().toISOString();
