@@ -1594,7 +1594,7 @@ async function loadLabor(){ const r=await dbSelectQuiet('hk_labor_distribution',
 const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', rfp:'list', adminpanel:'users', vault:'lock', opmlog:'users' };
 
 /* ===== Admin Panel (admin / OPM): sub-screens grouped under one tab ===== */
-const AP_SUBS=[['reports','التقارير'],['zones','الزونات'],['tasks','المهمات المجدولة'],['users','المستخدمون'],['logs','سجل النشاط'],['opmlog','سجل مشرفي OPM'],['myname','بياناتي']];
+const AP_SUBS=[['reports','التقارير'],['zones','الزونات'],['tasks','المهمات المجدولة'],['users','المستخدمون'],['logs','سجل النشاط'],['myname','بياناتي']];
 function isApStaff(role){ return role==='admin'||role==='opm'; }
 function isApSub(tab){ return AP_SUBS.some(s=>s[0]===tab) || tab==='vault'; }
 function apSubsFor(role){ return role==='admin'? AP_SUBS.concat([['vault','الخزنة']]) : AP_SUBS; }
@@ -1611,7 +1611,7 @@ function apSubnav(){
 
 /* ============================= ROLE → TABS ============================= */
 function tabsForRole(role){
-  const adminTabs = [['home','الرئيسية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['facade','نظافة الواجهات'],['waste','رفع المخلفات'],['sideservices','الخدمات الجانبية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['attendance','الحضور'],['violations','مخالفات العملاء'],['complaints','الشكاوى'],['suppliers','ملف الموردين'],['rfp','RFPs'],['adminpanel','Admin Panel']];
+  const adminTabs = [['home','الرئيسية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['facade','نظافة الواجهات'],['waste','رفع المخلفات'],['sideservices','الخدمات الجانبية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['attendance','الحضور'],['violations','مخالفات العملاء'],['complaints','الشكاوى'],['suppliers','ملف الموردين'],['opmlog','مشرفو OPM'],['rfp','RFPs'],['adminpanel','Admin Panel']];
   if(role==='admin') return adminTabs;
   if(role==='opm') return adminTabs; // نفس صلاحيات الإدارة بالظبط
   if(role==='fm_dispatcher') return [['orders','أوردرات الخدمة المدفوعة'],['deliveries','وحدات التسليم اليوم'],['pest','مكافحة الحشرات'],['complaints','الشكاوى']];
@@ -3006,6 +3006,7 @@ async function opmDecide(kind,ref,decision,note,photos){
   if(ZW&&ZW.isOffline&&ZW.isOffline()){ toast('محتاج إنترنت عشان تسجّل القرار',false); return false; }
   const res=await sb.rpc('opm_sv_decide',{ p_kind:kind, p_ref:ref, p_decision:decision, p_note:note||null, p_photos:(photos&&photos.length)?photos:null });
   if(res.error){ toast('تعذّر تسجيل القرار: '+res.error.message,false); return false; }
+  if(S.opmlog) S.opmlog.loaded=false;
   await refreshOpmSv(true);
   const st=res.data&&res.data.status;
   toast(decision==='approve'?'تم القبول':(st==='returned'?(kind==='task_missed'?'اتفتحت نص ساعة — المشرف والمشرف الأول جالهم إشعار':'اترجعت — المشرف معاه 15 دقيقة (للمهام) وجاله إشعار'):st==='rejected'?'اتقفلت مرفوضة (مهمة يوم فات)':'تم الرفض'),true);
@@ -5776,8 +5777,8 @@ function audFiltered(){
   }).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 }
 
-/* =================== سجل مشرفي OPM (للأدمن وOPM): مين عمل إيه، وإيه اللي وصله ومخدش فيه قرار =================== */
-Object.assign(S,{ opmlog:{ days:7, loaded:false, busy:false, err:'', rows:[], due:[], sv:'' } });
+/* =================== شاشة "مشرفو OPM" (للأدمن وOPM): اللي فات وقت مشرف OPM وعايز قرار + اللي اتعمل بالتفصيل =================== */
+Object.assign(S,{ opmlog:{ days:7, loaded:false, busy:false, err:'', rows:[], due:[], sv:'', names:{} } });
 async function opmLogLoad(){
   const L=S.opmlog; if(L.busy) return; L.busy=true; L.err='';
   try{
@@ -5785,25 +5786,38 @@ async function opmLogLoad(){
     const [rows,due]=await Promise.all([
       fmAllRows(()=>sb.from('opm_reviews').select('id,kind,ref_id,date,status,note,decided_by,decided_by_name,decided_at').gte('date',from).order('decided_at',{ascending:false})),
       sb.from('opm_due').select('kind,ref_id,title,body,due_at,alerted') ]);
-    L.rows=rows||[]; L.due=(due&&due.data)||[]; L.loaded=true;
+    L.rows=rows||[]; L.due=(due&&due.data)||[]; S.opmDue=L.due;
+    const ids=[...new Set(L.rows.filter(x=>/^task/.test(x.kind)).map(x=>x.ref_id))].filter(i=>!(S.taskRuns||[]).some(r=>r.id===i));
+    for(let i=0;i<ids.length;i+=80){ const q=await sb.from('task_runs').select('id,list_id').in('id',ids.slice(i,i+80)); ((q&&q.data)||[]).forEach(r=>{ const l=(S.taskLists||[]).find(y=>y.id===r.list_id); if(l) L.names[r.id]=l.name; }); }
+    L.loaded=true;
   }catch(e){ L.err=String(e&&e.message||e); }
   L.busy=false; render();
 }
 function opmLogRef(x){
-  if(x.kind==='task'||x.kind==='task_missed'||x.kind==='task_reclosed'){ const r=(S.taskRuns||[]).find(y=>y.id===x.ref_id); const l=r&&(S.taskLists||[]).find(y=>y.id===r.list_id); return l?l.name:'مهمة مجدولة'; }
-  return x.title||'';
+  if(/^task/.test(x.kind)){ const L=S.opmlog; if(L.names[x.ref_id]) return L.names[x.ref_id]; const r=(S.taskRuns||[]).find(y=>y.id===x.ref_id); const l=r&&(S.taskLists||[]).find(y=>y.id===r.list_id); return l?l.name:'مهمة مجدولة'; }
+  return '';
 }
 function renderOpmLog(){
   if(!(S.profile&&isApStaff(S.profile.role))) return '';
   const L=S.opmlog; if(!L.loaded&&!L.busy&&!L.err) opmLogLoad();
-  const KL={ task:'اعتماد مهمة من المشرف الأول', task_missed:'مهمة وقتها خلص', task_reclosed:'اتقفلت تاني بدون حل', pest:'مكافحة', facade_work:'واجهات', facade_order:'واجهات (أوردر)', attendance:'حضور', pest_sched:'مكافحة يومية', svc_item:'بند واجهات/مخلفات', waste:'رفع مخلفات' };
-  const SL={ approved:['✅ مطابق','var(--mint,#2a9d6f)'], returned:['🔓 رفض وإعادة فتح/رجوع','var(--amber,#d98c00)'], rejected:['❌ مرفوض نهائي','var(--coral)'], reclosed:['🔁 اتقفلت تاني — خصم مضاعف','var(--coral)'] };
+  const KL={ task:'مهمة اتعتمدت من المشرف الأول', task_missed:'مهمة وقتها خلص', task_reclosed:'مهمة اتقفلت تاني بدون حل', pest:'أعمال مكافحة', facade_work:'أعمال واجهات', facade_order:'أوردر واجهات', attendance:'أعداد الحضور', pest_sched:'بند مكافحة يومية', svc_item:'بند واجهات/مخلفات', waste:'رفع مخلفات' };
   const svs=(S.users||[]).filter(u=>u.role==='opm_sv');
-  const rows=(L.rows||[]).filter(x=>!L.sv||x.decided_by===L.sv);
-  const overdue=(L.due||[]).filter(d=>new Date(d.due_at).getTime()<Date.now());
-  const waiting=(L.due||[]).filter(d=>new Date(d.due_at).getTime()>=Date.now());
+  const rowsAll=(L.rows||[]).filter(x=>!L.sv||x.decided_by===L.sv||!x.decided_by);
+  const overdue=(L.due||[]).filter(d=>new Date(d.due_at).getTime()<Date.now()).sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at)));
+  const waiting=(L.due||[]).filter(d=>new Date(d.due_at).getTime()>=Date.now()).sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at)));
   const per=svs.map(u=>{ const mine=(L.rows||[]).filter(x=>x.decided_by===u.id); return { u, n:mine.length, ok:mine.filter(x=>x.status==='approved').length, back:mine.filter(x=>x.status==='returned').length, rej:mine.filter(x=>x.status==='rejected').length }; });
-  const when=iso=>iso? (audCairoDate(iso)+' '+audCairoTime(iso)) : '';
+  const T=iso=>iso? audCairoTime(iso):'', D=iso=>iso? audCairoDate(iso):'';
+  const agoMin=iso=>Math.max(0,Math.round((Date.now()-new Date(iso).getTime())/60000));
+  const sentence=x=>{ const who=x.decided_by_name||'النظام', what=esc(opmLogRef(x)||KL[x.kind]||x.kind);
+    if(x.status==='reclosed') return {c:'var(--coral)',t:'🔁 اتقفلت تاني بدون حل — خصم مضاعف',s:`«${what}» اتفتحت من مشرف OPM وعدّى الوقت ومحدش قفلها.`};
+    if(x.kind==='task_missed'||x.kind==='task'){
+      if(x.status==='approved') return {c:'var(--mint,#2a9d6f)',t:'✅ مطابق',s:`${esc(who)} اعتمد «${what}»${x.kind==='task_missed'?' — اتقفلت بالوقت وبتتخصم على مورد الخدمة':''}.`};
+      if(x.status==='returned') return {c:'var(--amber,#d98c00)',t:'🔓 رفض وأعاد الفتح',s:`${esc(who)} رفض «${what}» واتفتحت تاني نص ساعة للمشرف والمشرف الأول.`};
+      return {c:'var(--coral)',t:'❌ مرفوض',s:`${esc(who)} رفض «${what}» (مهمة يوم فات — مفيش إعادة فتح).`}; }
+    const kind=KL[x.kind]||x.kind;
+    return x.status==='approved'?{c:'var(--mint,#2a9d6f)',t:'✅ مطابق',s:`${esc(who)} اعتمد ${esc(kind)}.`}:{c:'var(--amber,#d98c00)',t:'↩️ رجّعه',s:`${esc(who)} رجّع ${esc(kind)} للتنفيذ.`}; };
+  const days={}; rowsAll.forEach(x=>{ const k=String(x.decided_at||x.date).slice(0,10); (days[k]=days[k]||[]).push(x); });
+  const cardFor=d=>opmCardHtml(d.kind,d.ref_id,esc(d.title||KL[d.kind]||d.kind),[ d.body?esc(d.body):'', `المهلة اللي كانت لمشرف OPM خلصت الساعة <b>${esc(T(d.due_at))}</b> (من ${agoMin(d.due_at)} دقيقة) ومخدش فيها قرار`, 'القرار دلوقتي لك ولـOPM' ].filter(Boolean),'مطابق — اتقفلت وبتتخصم','رفض وإعادة فتح');
   return `<div class="card" style="margin-bottom:14px;">
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
       <div class="form-row" style="margin:0;"><label>المدة</label><select id="opl-days">${[1,3,7,14,30].map(n=>`<option value="${n}" ${L.days===n?'selected':''}>${n===1?'النهارده':'آخر '+n+' يوم'}</option>`).join('')}</select></div>
@@ -5813,22 +5827,24 @@ function renderOpmLog(){
     ${L.busy?'<p style="color:var(--text-dim);font-size:13px;margin:10px 0 0;">جارٍ التحميل...</p>':''}
     ${L.err?`<p style="color:var(--coral);font-size:13px;margin:10px 0 0;">تعذّر التحميل: ${esc(L.err)}</p>`:''}
   </div>
-  <div class="stat-row" style="margin-bottom:14px;">${per.map(x=>`<div class="stat blue"><div class="num">${x.n}</div><div class="lbl">${esc(plainName(x.u.id))}<br><span style="font-size:11px;">✅ ${x.ok} · 🔓 ${x.back} · ❌ ${x.rej}</span></div></div>`).join('')||'<div class="card">مفيش مشرفي OPM متسجلين.</div>'}
-    <div class="stat ${overdue.length?'coral':'mint'}"><div class="num">${overdue.length}</div><div class="lbl">وصلته ومخدش فيها قرار</div></div>
-    <div class="stat amber"><div class="num">${waiting.length}</div><div class="lbl">مستنية قراره دلوقتي</div></div></div>
-  ${overdue.length?`<div class="section-title"><h2>⏰ وصلت لمشرف OPM ومخدش فيها قرار (${overdue.length})</h2></div>${overdue.map(d=>`<div class="card" style="margin-bottom:8px;padding:10px;border-color:var(--coral);font-size:13px;"><b>${esc(KL[d.kind]||d.kind)}</b> — ${esc(d.title||'')}<div style="color:var(--text-dim);font-size:12px;margin-top:2px;">${esc(d.body||'')} · المهلة خلصت ${esc(when(d.due_at))}</div></div>`).join('')}`:''}
-  ${waiting.length?`<div class="section-title"><h2>⏱ مستنية قراره (${waiting.length})</h2></div>${waiting.map(d=>`<div class="card" style="margin-bottom:8px;padding:10px;font-size:13px;"><b>${esc(KL[d.kind]||d.kind)}</b> — ${esc(d.title||'')}<div style="color:var(--text-dim);font-size:12px;margin-top:2px;">المهلة لحد ${esc(when(d.due_at))}</div></div>`).join('')}`:''}
-  <div class="section-title"><h2>القرارات (${rows.length})</h2></div>
-  ${rows.length? rows.slice(0,400).map(x=>{ const st=SL[x.status]||[x.status,'var(--text-dim)']; const ref=opmLogRef(x);
-    return `<div class="card" style="margin-bottom:8px;padding:10px;font-size:13px;"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b>${esc(KL[x.kind]||x.kind)}${ref?' — '+esc(ref):''}</b><span style="color:${st[1]};font-weight:800;">${st[0]}</span></div>
-      <div style="color:var(--text-dim);font-size:12px;margin-top:3px;">${esc(x.decided_by_name||'النظام')} · ${esc(when(x.decided_at))} · تاريخ البند ${esc(x.date||'')}</div>${x.note?`<div style="margin-top:4px;font-size:12.5px;">السبب: ${esc(x.note)}</div>`:''}</div>`; }).join('') : '<div class="empty-state">مفيش قرارات في المدة دي.</div>'}
-  <p style="font-size:11.5px;color:var(--text-dim);line-height:1.8;margin-top:10px;">القرارات بتتسجل من الداتا بيز نفسها. "وصلته ومخدش فيها قرار" = بنود مهلتها (30 دقيقة) خلصت.</p>`;
+  <div class="stat-row" style="margin-bottom:14px;">
+    <div class="stat ${overdue.length?'coral':'mint'}"><div class="num">${overdue.length}</div><div class="lbl">فات وقت مشرف OPM — محتاجة قرارك</div></div>
+    <div class="stat amber"><div class="num">${waiting.length}</div><div class="lbl">مع مشرف OPM دلوقتي</div></div>
+    ${per.map(x=>`<div class="stat blue"><div class="num">${x.n}</div><div class="lbl">قرارات ${esc(plainName(x.u.id))}<br><span style="font-size:11px;">✅ ${x.ok} · 🔓 ${x.back} · ❌ ${x.rej}</span></div></div>`).join('')}</div>
+  <div class="section-title"><h2>⏰ فات وقت مشرف OPM ومخدش قرار — القرار ليك ولـOPM ${overdue.length?`<span style="background:var(--coral);color:#fff;border-radius:10px;padding:0 8px;font-size:12px;">${overdue.length}</span>`:''}</h2></div>
+  ${overdue.length? overdue.map(cardFor).join('') : '<div class="card" style="margin-bottom:12px;color:var(--text-dim);font-size:13px;">مفيش بنود فات وقتها ✅</div>'}
+  <div class="section-title"><h2>⏱ مع مشرف OPM دلوقتي (جوه المهلة)</h2></div>
+  ${waiting.length? waiting.map(d=>`<div class="card" style="margin-bottom:8px;padding:12px;font-size:13px;"><b>${esc(d.title||KL[d.kind]||d.kind)}</b><div style="color:var(--text-dim);font-size:12.5px;margin-top:3px;line-height:1.8;">${esc(d.body||'')}<br><span data-opm-due="${esc(d.due_at)}" style="color:var(--amber);font-weight:800;">⏱ المهلة لحد ${esc(T(d.due_at))} — لو عدّت بتظهر فوق ليك ولـOPM</span></div></div>`).join('') : '<div class="card" style="margin-bottom:12px;color:var(--text-dim);font-size:13px;">مفيش حاجة عند مشرف OPM دلوقتي.</div>'}
+  <div class="section-title"><h2>اللي اتعمل (${rowsAll.length})</h2></div>
+  ${Object.keys(days).sort().reverse().map(k=>`<div style="font-weight:900;font-size:13px;margin:12px 0 6px;color:var(--text-dim);">${esc(D(k+'T12:00:00Z'))}</div>`+days[k].map(x=>{ const t=sentence(x);
+    return `<div class="card" style="margin-bottom:8px;padding:12px;border-inline-start:4px solid ${t.c};"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b style="color:${t.c};">${t.t}</b><span style="color:var(--text-dim);font-size:12px;">${esc(T(x.decided_at))}</span></div><div style="font-size:13px;margin-top:4px;line-height:1.9;">${t.s}</div>${x.note?`<div style="margin-top:4px;font-size:12.5px;background:var(--sand,#f3efe6);border-radius:8px;padding:6px 8px;">السبب: ${esc(x.note)}</div>`:''}</div>`; }).join('')).join('') || '<div class="empty-state">مفيش قرارات في المدة دي.</div>'}`;
 }
 function bindOpmLog(){
   const g=id=>document.getElementById(id), L=S.opmlog;
   if(g('opl-days')) g('opl-days').onchange=()=>{ L.days=+g('opl-days').value||7; L.loaded=false; L.err=''; render(); };
   if(g('opl-sv')) g('opl-sv').onchange=()=>{ L.sv=g('opl-sv').value; render(); };
   if(g('opl-reload')) g('opl-reload').onclick=()=>{ L.loaded=false; L.err=''; render(); };
+  bindOpmDecisions();
 }
 function renderLogs(){
   if(!fvAdm()) return '';
