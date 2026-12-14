@@ -3061,10 +3061,10 @@ function renderOpmReject(){
   const m=S.modal; if(!m.photos) m.photos=[];
   return modalWrap('رفض — '+m.title, `
     <div class="form-row"><label>سبب الرفض (إلزامي)</label><textarea id="opr-note" rows="3" placeholder="اكتب السبب">${esc(m.note||'')}</textarea></div>
-    <div class="form-row"><label>صور (اختياري — لحد 3)</label>
+    <div class="form-row"><label>صور (اختياري — لحد 5، وبتتمسح آخر اليوم)</label>
       <label class="ghost-btn file-btn" style="display:block;text-align:center;">${ICON.camera()} إضافة صورة<input type="file" accept="image/*" capture="environment" id="opr-photo"></label>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">${m.photos.map((ph,i)=>`<div style="position:relative;"><img src="${ph}" style="width:70px;height:70px;object-fit:cover;border-radius:8px;"><button data-opr-rm="${i}" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border:0;border-radius:50%;background:#d64545;color:#fff;cursor:pointer;">✕</button></div>`).join('')}</div></div>
-    <p style="font-size:12px;color:var(--text-dim);line-height:1.8;">${['task','task_missed'].includes(m.kind)?'<b>سبب الرفض وصورك بيظهروا للمشرف والمشرف الأول جوه المهمة عشان يشتغلوا عليها.</b><br>':''}${m.kind==='task_missed'?'المهمة بتتفتح تاني نص ساعة (30 دقيقة) ويوصل إشعار للمشرف والمشرف الأول وللإدارة. لو اتقفلت بالوقت تاني من غير حل بتتخصم ضعف. لو اتقفلت صح (المشرف خلّصها والأول اعتمدها) الخصم بيتلغي.':m.kind==='task'?'المهمة بترجع للمشرف الأول ويتضاف له 15 دقيقة من لحظة رفضك (حتى لو وقتها خلص) ويوصله إشعار. لو معالجش المشكلة في الـ15 دقيقة بتتقفل ويوصل إشعار للإدارة.':'بترجع للفني/إداري الحضور يصلّح ويعيد التسليم، ويوصله إشعار بسبب الرفض.'}</p>
+    <p style="font-size:12px;color:var(--text-dim);line-height:1.8;">${['task','task_missed'].includes(m.kind)?'<b>سبب الرفض وصورك بيظهروا للمشرف والمشرف الأول جوه المهمة عشان يشتغلوا عليها (الصور بتتمسح آخر اليوم).</b><br>':''}${m.kind==='task_missed'?'المهمة بتتفتح تاني نص ساعة (30 دقيقة) ويوصل إشعار للمشرف والمشرف الأول وللإدارة. لو اتقفلت بالوقت تاني من غير حل بتتخصم ضعف. لو اتقفلت صح (المشرف خلّصها والأول اعتمدها) الخصم بيتلغي.':m.kind==='task'?'المهمة بترجع للمشرف الأول ويتضاف له 15 دقيقة من لحظة رفضك (حتى لو وقتها خلص) ويوصله إشعار. لو معالجش المشكلة في الـ15 دقيقة بتتقفل ويوصل إشعار للإدارة.':'بترجع للفني/إداري الحضور يصلّح ويعيد التسليم، ويوصله إشعار بسبب الرفض.'}</p>
     <button class="primary-btn danger" style="width:100%;justify-content:center;" id="opr-go">❌ تأكيد الرفض</button>`);
 }
 function bindOpmSv(){
@@ -3077,7 +3077,7 @@ function bindOpmDecisions(){
 }
 function bindOpmReject(){
   const go=document.getElementById('opr-go'); if(!go) return; const m=S.modal;
-  const ph=document.getElementById('opr-photo'); if(ph) ph.onchange=async()=>{ const f=ph.files&&ph.files[0]; if(!f) return; if((m.photos||[]).length>=3){ toast('لحد 3 صور',false); return; } const d=await compressImage(f,1000,0.6); if(d){ m.note=document.getElementById('opr-note').value; m.photos.push(d); render(); } };
+  const ph=document.getElementById('opr-photo'); if(ph) ph.onchange=async()=>{ const f=ph.files&&ph.files[0]; if(!f) return; if((m.photos||[]).length>=5){ toast('لحد 5 صور',false); return; } const d=await compressImage(f,1000,0.6); if(d){ m.note=document.getElementById('opr-note').value; m.photos.push(d); render(); } };
   document.querySelectorAll('[data-opr-rm]').forEach(b=>b.onclick=()=>{ m.note=document.getElementById('opr-note').value; m.photos.splice(+b.dataset.oprRm,1); render(); });
   go.onclick=async()=>{ const note=document.getElementById('opr-note').value.trim(); if(!note){ toast('اكتب سبب الرفض',false); return; } go.disabled=true; const ok=await opmDecide(m.kind,m.ref,'reject',note,m.photos); if(ok){ S.modal=null; render(); } else go.disabled=false; };
 }
