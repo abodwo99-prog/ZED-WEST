@@ -2996,7 +2996,7 @@ function renderOpmSvHome(){
    + sec('②','تأكيد أعداد الحضور اليومي (من إداري HK)',P.att.length,attHtml,'مفيش أعداد حضور مستنية تأكيدك.')
    + sec('③','أعمال مكافحة الحشرات المنتهية — اعتماد بالتنسيق مع الفني',P.pest.length,pestHtml,'مفيش أعمال مكافحة مستنية اعتمادك.')
    + sec('④','أعمال نظافة الواجهات المنتهية — اعتماد بالتنسيق مع الفني',P.facade.length,facHtml,'مفيش أعمال واجهات مستنية اعتمادك.')
-   + sec('⑤','بنود اتقفلت (مكافحة يومية / واجهات / مخلفات) — قابل المشرف وأكّد (30 دقيقة لكل بند)',P.daily.length,dailyHtml,'مفيش بنود مستنية تأكيدك.')
+   + sec('⑤','بنود اتقفلت (مكافحة يومية / واجهات / مخلفات) — قابل المشرف وأكّد (45 دقيقة لكل بند)',P.daily.length,dailyHtml,'مفيش بنود مستنية تأكيدك.')
    + `<div class="section-title"><h2>⑥ للعلم فقط — النهارده</h2></div><div class="stat-row"><div class="stat mint"><div class="num">${dlDone}/${dl.length}</div><div class="lbl">وحدات تسليم منتهية</div></div><div class="stat blue"><div class="num">${odDone}/${od.length}</div><div class="lbl">خدمة مدفوعة منتهية</div></div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">${['orders','deliveries','pest','facade','attendance','violations'].map(t=>`<button class="ghost-btn" data-tab="${t}">${esc((tabsForRole('opm_sv').find(x=>x[0]===t)||[])[1]||t)}</button>`).join('')}</div>`
    + orgHtml
