@@ -1165,8 +1165,9 @@ async function kpiPenaltyHK(month,weight){
   const byDay={};
   const lmap={}; lists.forEach(l=>lmap[l.id]=l);
   const rejSet=new Set(); try{ (await fmAllRows(()=>sb.from('opm_reviews').select('ref_id').eq('kind','task').eq('status','rejected').gte('date',mi.first).lte('date',mi.last))).forEach(x=>rejSet.add(x.ref_id)); }catch(e){}
+  const reclSet=new Set(); try{ (await fmAllRows(()=>sb.from('opm_reviews').select('ref_id').eq('kind','task_reclosed').gte('date',mi.first).lte('date',mi.last))).forEach(x=>reclSet.add(x.ref_id)); }catch(e){}   // اتقفلت تاني بالوقت بعد إعادة فتح من OPM = خصم ضعف
   dr.forEach(r=>{ const dist=(r.date>=DIST_RULE_FROM)? distRunStatus(r,lmap[r.list_id],null) : null;   // ماتوزعتش / اتوزعت متأخر = المهمة غير منفّذة
-    const ok=!dist && !rejSet.has(r.id) && r.status==='completed' && r.review_status!=='rejected' && (act[r.list_id]||[]).every(id=>doneSet.has(r.id+'|'+id)); const d=byDay[r.date]=byDay[r.date]||{ n:0, bad:0 }; d.n++; if(!ok) d.bad++; });
+    const ok=!dist && !rejSet.has(r.id) && r.status==='completed' && r.review_status!=='rejected' && (act[r.list_id]||[]).every(id=>doneSet.has(r.id+'|'+id)); const d=byDay[r.date]=byDay[r.date]||{ n:0, bad:0 }; d.n++; if(!ok) d.bad+=(reclSet.has(r.id)&&r.status!=='completed')?2:1; });
   return kpiPenaltyFin(out,byDay,weight,mi.D);
 }
 async function kpiPenaltyPest(month,phase,weight){
@@ -2929,7 +2930,7 @@ function attEffective(a){   // حضور إداري HK بيتحسب فعليًا 
   const lr=opmLast('attendance',String(a.id)); return !!lr && lr.status==='approved';
 }
 function opmPending(){
-  const out={ tasks:[], att:[], pest:[], facade:[], daily:(S.opmDue||[]).filter(d=>['pest_sched','svc_item','waste'].includes(d.kind)).sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at))) }, from2=taskDateAgo(2), from7=taskDateAgo(7);
+  const out={ tasks:[], att:[], pest:[], facade:[], missed:(S.opmDue||[]).filter(d=>d.kind==='task_missed').sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at))), daily:(S.opmDue||[]).filter(d=>['pest_sched','svc_item','waste'].includes(d.kind)).sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at))) }, from2=taskDateAgo(2), from7=taskDateAgo(7);
   (S.taskRuns||[]).forEach(r=>{ if(r.status!=='completed'||r.date<OPMSV_FROM||r.date<from2) return;
     const l=(S.taskLists||[]).find(x=>x.id===r.list_id); if(!l) return; const lr=opmLast('task',r.id);
     if(!lr || lr.status==='returned') out.tasks.push({ r, l }); });
@@ -2973,16 +2974,18 @@ function renderOpmSvHome(){
   const facHtml=P.facade.map(({kind,x})=> kind==='facade_work'
       ? opmCardHtml('facade_work',x.id,'واجهات — '+esc(x.description||''),[ esc(x.date||''), 'اتقفل بواسطة: '+(x.completed_by?nm(x.completed_by):'-')+' (نسّق مع فني الواجهات)' ],'اعتماد الأعمال','مرفوض')
       : opmCardHtml('facade_order',x.id,'واجهات (أوردر) — '+esc(x.unit_code||''),[ esc(x.scheduled_date||''), 'فني الواجهات: '+(x.assigned_supervisor_id?nm(x.assigned_supervisor_id):'-')+' (نسّق معاه قبل ما تعتمد)' ],'اعتماد الأوردر','مرفوض')).join('');
+  const missedHtml=P.missed.map(d=>opmCardHtml('task_missed',d.ref_id,esc(d.title||'مهمة'),[d.body?esc(d.body):'', 'اتوجه للمكان وشوف الوضع الأول وبعدين قرر'],'مطابق — اتقفلت بالوقت وبتتخصم','رفض وإعادة فتح نص ساعة')).join('');
   const dailyHtml=P.daily.map(d=>{ const k=d.kind; return opmCardHtml(k,d.ref_id,esc(d.title||''),[d.body?esc(d.body):''],k==='pest_sched'?'تم التأكد من تنفيذ المهمة':k==='waste'?'تم التأكد من رفع المخلفات':'تم التأكد من التنفيذ','لسه ما اتنفذش'); }).join('');
   const orgHtml=`<div class="card" style="margin-bottom:14px;overflow-x:auto;"><h3 style="margin-top:0;font-size:14px;">هيكل التوزيع اليومي</h3><div id="orgChart"></div></div>`;
   const todayDec=(S.opmReviews||[]).filter(x=>String(x.decided_at||'').slice(0,10)===today || x.date===today).sort((a,b)=>String(b.decided_at).localeCompare(String(a.decided_at))).slice(0,8);
-  const KL={ task:'مهمة', pest:'مكافحة', facade_work:'واجهات', facade_order:'واجهات', attendance:'حضور', pest_sched:'مكافحة يومية', svc_item:'بند واجهات/مخلفات', waste:'رفع مخلفات' }, SL={ approved:'مقبول', returned:'اترجع', rejected:'مرفوض نهائي' };
+  const KL={ task_missed:'مهمة وقتها خلص', task_reclosed:'مهمة اتقفلت تاني', task:'مهمة', pest:'مكافحة', facade_work:'واجهات', facade_order:'واجهات', attendance:'حضور', pest_sched:'مكافحة يومية', svc_item:'بند واجهات/مخلفات', waste:'رفع مخلفات' }, SL={ approved:'مقبول', returned:'اترجع', rejected:'مرفوض نهائي', reclosed:'اتقفلت تاني بدون حل' };
   const dl=(S.deliveries||[]).filter(d=>d.date===today), dlDone=dl.filter(d=>d.status==='completed').length;
   const od=(S.orders||[]).filter(o=>o.scheduled_date===today&&orderApproved(o)), odDone=od.filter(o=>o.status==='completed').length;
-  const total=P.tasks.length+P.att.length+P.pest.length+P.facade.length+P.daily.length;
+  const total=P.missed.length+P.tasks.length+P.att.length+P.pest.length+P.facade.length+P.daily.length;
   return `<div class="card" style="margin-bottom:14px;background:var(--ink);color:#fff;"><div style="font-weight:900;font-size:16px;">أهلًا ${esc(shownName(S.session.user.id)||'')} 👋</div>
     <div style="font-size:13px;opacity:.9;margin-top:4px;">${esc(dayLbl)} — ${total?`عندك <b>${total}</b> حاجة مستنية قرارك، مرتبة من الأهم للأقل:`:'مفيش حاجة مستنية قرارك دلوقتي ✅'}</div>
     <div style="font-size:12px;opacity:.85;margin-top:8px;line-height:1.9;">① مهام مجدولة (${P.tasks.length}) ← ② تأكيد الحضور (${P.att.length}) ← ③ مكافحة الحشرات (${P.pest.length}) ← ④ نظافة الواجهات (${P.facade.length}) ← ⑤ بنود المكافحة اليومية والواجهات والمخلفات (${P.daily.length})</div></div>`
+   + (P.missed.length?sec('⛔','مهام وقتها خلص من غير قرار — اتوجه للمكان',P.missed.length,missedHtml,''):'')
    + sec('①','مهام مجدولة اتعتمدت من المشرف الأول — مستنية قرارك',P.tasks.length,tasksHtml,'مفيش مهام مجدولة مستنية قرارك. أي مهمة تتعتمد هتظهر هنا فورًا ويجيلك إشعار.')
    + sec('②','تأكيد أعداد الحضور اليومي (من إداري HK)',P.att.length,attHtml,'مفيش أعداد حضور مستنية تأكيدك.')
    + sec('③','أعمال مكافحة الحشرات المنتهية — اعتماد بالتنسيق مع الفني',P.pest.length,pestHtml,'مفيش أعمال مكافحة مستنية اعتمادك.')
@@ -2999,7 +3002,7 @@ async function opmDecide(kind,ref,decision,note,photos){
   if(res.error){ toast('تعذّر تسجيل القرار: '+res.error.message,false); return false; }
   await refreshOpmSv(true);
   const st=res.data&&res.data.status;
-  toast(decision==='approve'?'تم القبول':(st==='returned'?'اترجعت — المشرف معاه 15 دقيقة (للمهام) وجاله إشعار':st==='rejected'?'اتقفلت مرفوضة (مهمة يوم فات)':'تم الرفض'),true);
+  toast(decision==='approve'?'تم القبول':(st==='returned'?(kind==='task_missed'?'اتفتحت نص ساعة — المشرف والمشرف الأول جالهم إشعار':'اترجعت — المشرف معاه 15 دقيقة (للمهام) وجاله إشعار'):st==='rejected'?'اتقفلت مرفوضة (مهمة يوم فات)':'تم الرفض'),true);
   return true;
 }
 async function refreshOpmSv(full){
@@ -3015,7 +3018,7 @@ function renderOpmReject(){
     <div class="form-row"><label>صور (اختياري — لحد 3)</label>
       <label class="ghost-btn file-btn" style="display:block;text-align:center;">${ICON.camera()} إضافة صورة<input type="file" accept="image/*" capture="environment" id="opr-photo"></label>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">${m.photos.map((ph,i)=>`<div style="position:relative;"><img src="${ph}" style="width:70px;height:70px;object-fit:cover;border-radius:8px;"><button data-opr-rm="${i}" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border:0;border-radius:50%;background:#d64545;color:#fff;cursor:pointer;">✕</button></div>`).join('')}</div></div>
-    <p style="font-size:12px;color:var(--text-dim);line-height:1.8;">${m.kind==='task'?'المهمة بترجع للمشرف الأول ويتضاف له 15 دقيقة من لحظة رفضك (حتى لو وقتها خلص) ويوصله إشعار. لو معالجش المشكلة في الـ15 دقيقة بتتقفل ويوصل إشعار للإدارة.':'بترجع للفني/إداري الحضور يصلّح ويعيد التسليم، ويوصله إشعار بسبب الرفض.'}</p>
+    <p style="font-size:12px;color:var(--text-dim);line-height:1.8;">${m.kind==='task_missed'?'المهمة بتتفتح تاني نص ساعة (30 دقيقة) ويوصل إشعار للمشرف والمشرف الأول وللإدارة. لو اتقفلت بالوقت تاني من غير حل بتتخصم ضعف. لو اتقفلت صح (المشرف خلّصها والأول اعتمدها) الخصم بيتلغي.':m.kind==='task'?'المهمة بترجع للمشرف الأول ويتضاف له 15 دقيقة من لحظة رفضك (حتى لو وقتها خلص) ويوصله إشعار. لو معالجش المشكلة في الـ15 دقيقة بتتقفل ويوصل إشعار للإدارة.':'بترجع للفني/إداري الحضور يصلّح ويعيد التسليم، ويوصله إشعار بسبب الرفض.'}</p>
     <button class="primary-btn danger" style="width:100%;justify-content:center;" id="opr-go">❌ تأكيد الرفض</button>`);
 }
 function bindOpmSv(){
