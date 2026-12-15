@@ -9145,21 +9145,26 @@ document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState=
 function menuIcon(sz){ return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`; }
 
 /* =================== عدّادات التغييرات الحمرا جنب التابات (أدمن وOPM بس) =================== */
-const CHG_TAB={ delivery_units:'deliveries', unit_notes:'deliveries', paid_service_orders:'orders', side_service_units:'sideservices', task_lists:'tasks', task_items:'tasks', task_runs:'tasks', task_run_items:'tasks', pest_control_requests:'pest', pest_schedule_rows:'pest', pest_schedule_done:'pest', svc_lists:'facade', svc_items:'facade', facade_works:'facade', waste_removal_jobs:'waste', attendance_records:'attendance', attendance_edit_requests:'attendance', hk_zone_assignments:'distribution', hk_supervisor_assignments:'distribution', hk_labor_distribution:'distribution', hk_worker_counts:'distribution', daily_presence:'distribution', verify_sessions:'verify', verify_checks:'verify', client_violations:'violations', complaints:'complaints', urgent_tasks:'urgent', emergency_alerts:'emergency', suppliers:'suppliers', supplier_kpi:'suppliers', supplier_invoices:'suppliers', profiles:'users', opm_reviews:'opmlog' };
+/* القاعدة: مفيش عدّاد غير لحاجة فعلاً حصلت وتهم الإدارة. بنعدّ العناصر (مش عدد العمليات)، ومن غير حذف ولا عمليات النظام ولا الشغل الروتيني.
+   'i' = إضافة جديدة بس، 'iu' = إضافة أو تحديث */
+const CHG_RULE={ delivery_units:['deliveries','i'], unit_notes:['deliveries','i'], paid_service_orders:['orders','iu'], side_service_units:['sideservices','i'], pest_control_requests:['pest','iu'], pest_schedule_done:['pest','i'], facade_works:['facade','iu'], waste_removal_jobs:['waste','iu'], attendance_edit_requests:['attendance','i'], verify_sessions:['verify','i'], client_violations:['violations','i'], complaints:['complaints','i'], urgent_tasks:['urgent','i'], emergency_alerts:['emergency','i'], supplier_invoices:['suppliers','i'], opm_reviews:['opmlog','i'] };
+const CHG_TAB=Object.fromEntries(Object.entries(CHG_RULE).map(([t,v])=>[t,v[0]]));
+function chgRowTab(r,me){ const q=CHG_RULE[r.table_name]; if(!q||!r.user_id||r.user_id===me) return null; const a=String(r.action||''); if(a==='delete') return null; if(q[1]==='i'&&a!=='insert') return null; return q[0]; }
 S.chg={ rows:[], counts:{}, loaded:false };
 function chgKey(){ return 'zw_chg_seen_'+(S.session&&S.session.user?S.session.user.id:''); }
 function chgSeen(){ try{ const o=JSON.parse(localStorage.getItem(chgKey())||'null'); if(o&&o.init) return o; }catch(e){} const o={ init:new Date().toISOString(), tabs:{} }; try{ localStorage.setItem(chgKey(),JSON.stringify(o)); }catch(e){} return o; }
 function chgOn(){ return !!(S.profile&&isApStaff(S.profile.role)); }
 function chgRecount(){
   const seen=chgSeen(), me=S.session&&S.session.user&&S.session.user.id, c={};
-  (S.chg.rows||[]).forEach(r=>{ const tab=CHG_TAB[r.table_name]; if(!tab||r.user_id===me) return; const since=seen.tabs[tab]||seen.init; if(r.at>since) c[tab]=(c[tab]||0)+1; });
+  const seenRows={};
+  (S.chg.rows||[]).forEach(r=>{ const tab=chgRowTab(r,me); if(!tab) return; const since=seen.tabs[tab]||seen.init; if(r.at<=since) return; const k=r.table_name+'|'+r.row_id; if(seenRows[k]) return; seenRows[k]=1; c[tab]=(c[tab]||0)+1; });
   S.chg.counts=c;
 }
 async function chgLoad(){
   if(!chgOn()||!S.session||document.visibilityState!=='visible') return;
   try{
     const seen=chgSeen(); const times=[seen.init].concat(Object.values(seen.tabs)); const since=times.sort()[0];
-    const {data,error}=await sb.from('audit_log').select('table_name,at,user_id,row_id,row_label,parent_id').gt('at',since).order('at',{ascending:false}).limit(1500);
+    const {data,error}=await sb.from('audit_log').select('table_name,action,at,user_id,row_id,row_label,parent_id').in('table_name',Object.keys(CHG_RULE)).neq('action','delete').gt('at',since).order('at',{ascending:false}).limit(1500);
     if(error) return;
     const sig=(data||[]).length+'|'+((data||[])[0]&&data[0].at); const changed=sig!==S.chg.sig; S.chg.sig=sig;
     S.chg.rows=data||[]; S.chg.loaded=true; chgRecount();
@@ -9169,7 +9174,7 @@ async function chgLoad(){
 /* أول ما أفتح شاشة عليها عدّاد أحمر: العناصر اللي اتغيرت تنوّر برتقالي خفيف مرة واحدة؛ لما أطلع وأرجع تروح */
 function chgFreshFor(tab){
   if(!chgOn()||!tab) return null; const seen=chgSeen(), me=S.session&&S.session.user&&S.session.user.id, since=seen.tabs[tab]||seen.init;
-  const rows=(S.chg.rows||[]).filter(r=>CHG_TAB[r.table_name]===tab&&r.user_id!==me&&r.at>since);
+  const rows=(S.chg.rows||[]).filter(r=>chgRowTab(r,me)===tab&&r.at>since);
   if(!rows.length) return null;
   const ids=new Set(), labels=new Set();
   rows.forEach(r=>{ if(r.row_id) ids.add(String(r.row_id)); if(r.parent_id) ids.add(String(r.parent_id)); const l=String(r.row_label||'').trim(); if(l.length>=2&&l.length<=80) labels.add(l); });
