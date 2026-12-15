@@ -3043,15 +3043,18 @@ function bindOpmExtend(){
 }
 /* تعليق وصور مشرف OPM لما يرفض مهمة: بتظهر للمشرف والمشرف الأول عشان يشتغلوا عليها (الصور بتتحمل مرة واحدة لكل مهمة مرفوضة) */
 function opmRejBlock(run){
-  if(!run || run.review_status!=='rejected' || run.supervisor_marked_done || !String(run.review_note||'').startsWith('مشرف OPM')) return '';
+  if(!run) return '';
+  const rv=(S.opmReviews||[]).filter(x=>x.ref_id===run.id&&['task','task_missed'].includes(x.kind)&&x.status==='returned').sort((p,q)=>String(q.decided_at).localeCompare(String(p.decided_at)))[0];
+  if(!rv) return '';
+  const open=run.review_status==='rejected'&&!run.supervisor_marked_done;
   const c=(S.opmRejCache=S.opmRejCache||{}), k=run.id;
-  if(!c[k]){ c[k]={photos:[]};
-    sb.from('opm_reviews').select('photos').eq('ref_id',k).in('kind',['task','task_missed']).eq('status','returned').order('decided_at',{ascending:false}).limit(1)
+  if(!c[k] && rv.date===S.today){ c[k]={photos:[]};
+    sb.from('opm_reviews').select('photos').eq('id',rv.id).limit(1)
       .then(r=>{ const ph=(r&&r.data&&r.data[0]&&Array.isArray(r.data[0].photos))?r.data[0].photos:[]; if(ph.length){ c[k]={photos:ph}; render(); } }).catch(()=>{}); }
-  const ph=c[k].photos||[], note=String(run.review_note||'').replace(/^مشرف OPM:\s*/,'');
+  const ph=(c[k]&&c[k].photos)||[];
   return `<div style="background:var(--coral-light);border:1px solid var(--coral);border-radius:10px;padding:10px 12px;margin-bottom:8px;line-height:1.8;">
-    <div style="font-weight:900;color:var(--coral);font-size:13px;">🔓 مشرف OPM رفض المهمة دي وطلب شغل عليها</div>
-    <div style="font-size:13px;color:var(--text);margin-top:4px;">تعليقه: ${esc(note||'—')}</div>
+    <div style="font-weight:900;color:var(--coral);font-size:13px;">🔓 ${open?'مشرف OPM رفض المهمة دي وطلب شغل عليها':'تعليق مشرف OPM على المهمة دي (اترفضت واتعاد تنفيذها)'}</div>
+    <div style="font-size:13px;color:var(--text);margin-top:4px;">تعليقه: ${esc(rv.note||'—')}</div>
     ${ph.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${ph.map((x,i)=>`<img src="${esc(x)}" data-opm-rimg="${esc(k)}|${i}" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer;border:1px solid var(--line);">`).join('')}</div>`:''}</div>`;
 }
 function bindOpmRejImgs(){
@@ -4692,7 +4695,7 @@ function renderSupTaskLists(shift){
     return `<details class="card" data-tsup-open="${l.id}" ${S.openTaskSup.has(l.id)?'open':''} style="margin-bottom:10px;${rejected?'border-color:var(--coral);':''}">
       <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><span><b>${esc(l.name)}</b>${z?` <span class="tag-shift both">${esc(z.name)}</span>`:''}</span><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${taskTimerHtml(l)}<span style="font-size:12px;color:var(--text-dim);">${done}/${total}</span>${taskRunBadge(run)}</span></summary>
       <div style="margin-top:10px;">
-        ${rejected?(String(run.review_note||'').startsWith('مشرف OPM')?opmRejBlock(run):`<div style="background:var(--coral-light);color:var(--coral);border-radius:9px;padding:9px 12px;font-size:12.5px;margin-bottom:8px;line-height:1.7;">⚠️ المشرف الأول رجّعها لإعادة الفحص${run.review_note?': '+esc(run.review_note):''}</div>`):''}
+        ${opmRejBlock(run)}${(rejected&&!String(run.review_note||'').startsWith('مشرف OPM'))?`<div style="background:var(--coral-light);color:var(--coral);border-radius:9px;padding:9px 12px;font-size:12.5px;margin-bottom:8px;line-height:1.7;">⚠️ المشرف الأول رجّعها لإعادة الفحص${run.review_note?': '+esc(run.review_note):''}</div>`:''}
         ${(!winOpen && !locked)?`<div style="background:var(--amber-light);color:var(--amber);border-radius:9px;padding:8px 12px;font-size:12.5px;margin-bottom:8px;">${w.state==='before'?'القائمة لسه ما فتحتش — هتفتح الساعة '+esc(l.open_time||''):'القائمة اتقفلت'}</div>`:''}
         ${items.length? items.map(it=>{ const ok=taskItemDone(run,it.id); return `<label style="display:flex;gap:10px;align-items:center;padding:10px 6px;border-bottom:1px dashed var(--line);${ok?'background:var(--mint-light);':''}"><input type="checkbox" data-ti-check="${run.id}|${it.id}" ${ok?'checked':''} ${frozen?'disabled':''} style="width:20px;height:20px;flex-shrink:0;"><span style="flex:1;font-size:13.5px;${ok?'color:var(--text-dim);text-decoration:line-through;':''}">${esc(it.name)}</span></label>`; }).join('') : '<p style="color:var(--text-dim);font-size:13px;">القائمة لسه فاضية.</p>'}
         ${taskWhoHtml(run)}
@@ -8867,6 +8870,8 @@ async function loadRoleData(){
   if(wantsTasks){ await loadTaskData(); if(!isOpmSvR) await ensureTodayTaskRuns(); }
   if(['admin','opm','hk_manager','hk_admin','hk_senior_supervisor','supervisor','opm_sv'].includes(role)){ const _m=fvCairoMin(), _win=(_m>=465&&_m<=615)||(_m>=885&&_m<=1035); if(_win||!(S.hkZones&&S.hkZones.length)||_now0-(S._hkAt||0)>900000||S._hkDay!==S.today){ await loadZoneData(); await loadWorkerCounts(); S._hkAt=Date.now(); S._hkDay=S.today; } }
   if(['admin','opm','hk_manager','hk_admin','opm_sv'].includes(role)) { await loadOpmReviews(); await loadOpmDue(); }
+  /* المشرف والمشرف الأول: تعليقات مشرف OPM على مهام النهارده وامبارح بس (استعلام صغير) */
+  if(['supervisor','hk_senior_supervisor'].includes(role)){ try{ const r=await sb.from('opm_reviews').select('id,kind,ref_id,date,status,note,decided_by_name,decided_at').in('kind',['task','task_missed']).eq('status','returned').gte('date',taskDateAgo(1)); if(!r.error) S.opmReviews=r.data||[]; }catch(e){} }
   if(role==='admin'||role==='opm') await loadLabor();
   if(urgentRoles().includes(role)) await loadUrgent();
   if(['admin','opm','fm_dispatcher','supervisor','hk_manager','hk_admin','hk_senior_supervisor','facade_sv','pest_sv','waste_sv'].includes(role)) await loadEmergencies();
