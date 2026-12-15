@@ -769,7 +769,7 @@ const ASSET_ORA='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAClCAYAAADmt
    ===================================================================================== */
 const ZW = (function(){
   const st = { net:'online', syncing:false, authNeeded:false, justSynced:false, lastSync:0, uid:null };
-  const QUEUEABLE_RPC = new Set(['complete_facade_tower','cancel_facade_tower_completion','verify_enrol_team','verify_delete_face']);
+  const QUEUEABLE_RPC = new Set(['verify_enrol_pm','verify_delete_face_pm','complete_facade_tower','cancel_facade_tower_completion','verify_enrol_team','verify_delete_face']);
   const FILTERS = new Set(['eq','neq','gt','gte','lt','lte','in','is','like','ilike','match','not','or','filter','contains','containedBy','overlaps']);
   const TABLE_AR = { delivery_units:'وحدة تسليم', unit_notes:'ملاحظة وحدة', paid_service_orders:'خدمة مدفوعة', pest_control_requests:'مكافحة حشرات', complaints:'شكوى', task_runs:'مهمة مجدولة', task_run_items:'بند مهمة', svc_items:'بند خدمة', svc_lists:'قائمة خدمة', svc_presence:'حضور خدمة', facade_works:'نظافة واجهات', waste_removal_jobs:'رفع مخلفات', urgent_tasks:'تاسك مستعجل', attendance_records:'حضور', daily_presence:'حضور اليوم', client_violations:'مخالفة عميل', client_violation_photos:'صورة مخالفة', side_service_units:'خدمة جانبية', notifications:'تنبيه', pest_schedule_done:'جدول مكافحة', hk_worker_counts:'عدد عمالة', hk_zone_assignments:'توزيع زون', hk_supervisor_assignments:'توزيع مشرف', card_handover:'استلام كروت' };
   const KIND_AR = { insert:'إضافة', update:'تعديل', upsert:'حفظ', delete:'حذف', rpc:'إجراء' };
@@ -1624,7 +1624,7 @@ function tabsForRole(role){
   if(role==='hk_manager') return [['home','الرئيسية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['violations','مخالفات العملاء'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة'],['tasks','المهمات المجدولة']];
   if(role==='opm_sv') return [['home','الرئيسية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['facade','نظافة الواجهات'],['verify','التحقق من الهوية'],['attendance','الحضور'],['violations','مخالفات العملاء']];
   if(role==='hk_admin') return [['distribution','توزيع المسئولين'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
-  if(role==='hk_senior_supervisor') return [['distribution','التوزيع واعتماد المهمات'],['violations','مخالفات العملاء'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
+  if(role==='hk_senior_supervisor') return [['distribution','التوزيع واعتماد المهمات'],['verify','التحقق من الهوية (مسائي)'],['violations','مخالفات العملاء'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
   return [];
 }
 
@@ -1644,12 +1644,12 @@ async function fvRepLoad(){
   if(error){ toast('تعذّر تحميل التقرير: '+error.message,false); return; }
   r.rows=data||[]; r.loaded=true; render();
 }
-async function fvRepDetail(date){
-  const r=S.verify.rep, ses=(r.rows||[]).find(x=>x.date===date); if(!ses) return;
-  const {data,error}=await sb.from('verify_checks').select('id,session_id,supervisor_id,supervisor_name,status,ack_at,selfie_at,submitted_at,worker_count,result').eq('date',date);
+async function fvRepDetail(sid){
+  const r=S.verify.rep, ses=(r.rows||[]).find(x=>x.id===sid); if(!ses) return; const date=ses.date;
+  const {data,error}=await sb.from('verify_checks').select('id,session_id,supervisor_id,supervisor_name,status,ack_at,selfie_at,submitted_at,worker_count,result').eq('session_id',sid);
   if(error){ toast('تعذّر تحميل التفاصيل: '+error.message,false); return; }
   if(!(S.cardHolders&&S.cardHolders.length)){ try{ await loadCardHolders(); }catch(e){} }
-  r.detail={ date, ses, checks:data||[] }; render();
+  r.detail={ date:date+(sid.endsWith('_pm')?' (المسائية)':''), ses, checks:data||[] }; render();
 }
 function fvRepCardHtml(){
   const r=S.verify.rep, from=r.from||S.today, to=r.to||from;
@@ -1659,7 +1659,7 @@ function fvRepCardHtml(){
   if(r.busy) body='<div style="font-size:13px;color:var(--text-dim);">جارٍ التحميل...</div>';
   else if(r.loaded){
     body= r.rows.length? `<div style="overflow-x:auto;margin-top:10px;"><table style="width:100%;border-collapse:collapse;"><thead><tr style="background:var(--sand);"><th style="${th}">التاريخ</th><th style="${th}">الحالة</th><th style="${th}">وجوه الصبح</th><th style="${th}">اتصورت بعد النداء</th><th style="${th}">مطابق</th><th style="${th}">غير مطابق / لم يستجب</th><th style="${th}">وجه مفقود</th><th style="${th}">وجه جديد</th><th style="${th}"></th></tr></thead><tbody>
-      ${r.rows.map(x=>{ const s=x.summary||null; const c=v=>s&&s[v]!=null? s[v] : '-'; return `<tr style="border-top:1px solid var(--line);"><td style="${td}"><b>${esc(x.date)}</b></td><td style="${td}">${stL[x.status]||esc(x.status)}</td><td style="${td}">${s?c('workers_morning'):(x.workers_count||'-')}</td><td style="${td}">${c('scanned_total')}</td><td style="${td}">${c('ok')}</td><td style="${td}">${s? (+s.bad||0)+(+s.no_response||0) : '-'}</td><td style="${td}">${c('missing_n')}</td><td style="${td}">${c('new_n')}</td><td style="${td}"><button class="ghost-btn" data-fv-rep-d="${esc(x.date)}">تفاصيل</button></td></tr>`; }).join('')}
+      ${r.rows.map(x=>{ const s=x.summary||null; const c=v=>s&&s[v]!=null? s[v] : '-'; return `<tr style="border-top:1px solid var(--line);"><td style="${td}"><b>${esc(x.date)}</b>${String(x.id).endsWith('_pm')?' <span style="font-size:11px;color:var(--text-dim);">🌙 مسائي</span>':''}</td><td style="${td}">${stL[x.status]||esc(x.status)}</td><td style="${td}">${s?c('workers_morning'):(x.workers_count||'-')}</td><td style="${td}">${c('scanned_total')}</td><td style="${td}">${c('ok')}</td><td style="${td}">${s? (+s.bad||0)+(+s.no_response||0) : '-'}</td><td style="${td}">${c('missing_n')}</td><td style="${td}">${c('new_n')}</td><td style="${td}"><button class="ghost-btn" data-fv-rep-d="${esc(x.id)}">تفاصيل</button></td></tr>`; }).join('')}
       </tbody></table></div>` : '<div style="font-size:13px;color:var(--text-dim);margin-top:10px;">مفيش جلسات تحقق محفوظة في الفترة دي.</div>';
   }
   const det=r.detail? `<div style="margin-top:12px;"><div style="display:flex;justify-content:space-between;align-items:center;"><b>تفاصيل ${esc(r.detail.date)}</b><button class="ghost-btn" id="fv-rep-x">إغلاق</button></div>${fvReportHtml(Object.assign({},r.detail.ses,{ status:r.detail.ses.status==='calling'?'calling':'closed' }),r.detail.checks,'تقرير '+esc(r.detail.date)) || '<div class="empty-state">لا توجد بيانات</div>'}</div>` : '';
@@ -1674,6 +1674,12 @@ function fvAdm(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='op
 function fvCairoMin(){ const p=new Intl.DateTimeFormat('en-GB',{ timeZone:'Africa/Cairo', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date()); const g=k=>+(p.find(x=>x.type===k)||{}).value||0; return (g('hour')%24)*60+g('minute'); }
 const FV_ENROL_CUTOFF_MIN=10*60; // تسجيل الوجوه الصباحي بيقفل 10:00 ص بتوقيت القاهرة (الأدمن وOPM مستثنيين)
 function fvEnrolOpen(){ return fvAdm() || fvCairoMin()<FV_ENROL_CUTOFF_MIN; }
+/* الوردية المسائية: جلسة منفصلة كل يوم id = التاريخ_pm، السنيور بيصوّر المشرفين والعمال (المرجع المسائي) ويقفل 6 مساءً */
+const FV_PM_CUTOFF_MIN=18*60;
+function fvPmOpen(){ return fvAdm() || fvCairoMin()<FV_PM_CUTOFF_MIN; }
+function fvIsSenior(){ return !!(S.profile&&S.profile.role==='hk_senior_supervisor'); }
+function fvShift(){ return fvIsSenior()?'pm':((S.verify&&S.verify.shift)||'am'); }
+function fvSid(){ return S.today+(fvShift()==='pm'?'_pm':''); }
 function fvStaff(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'||r==='hk_manager'; }
 function fvMyCheck(){ const v=S.verify; if(!S.session||!v.session) return null; return (v.checks||[]).find(c=>c.supervisor_id===S.session.user.id)||null; }
 function fvLeftMs(){ const d=S.verify.session&&S.verify.session.call_deadline; return d? new Date(d).getTime()-Date.now() : 0; }
@@ -1682,13 +1688,20 @@ async function loadVerify(isTick){
   const q=async f=>{ try{ const r=await f(); return r.error?null:r.data; }catch(e){ return null; } };
   const v=S.verify;
   const needZone=!isTick || !v.zone || S.tab==='verify';
-  const [zone,session]=await Promise.all([ needZone? q(()=>sb.from('verify_settings').select('*').eq('id','zone').maybeSingle()) : Promise.resolve(v.zone), q(()=>sb.from('verify_sessions').select('*').eq('id',S.today).maybeSingle()) ]);
-  const checks= session? await q(()=>sb.from('verify_checks').select('id,session_id,supervisor_id,supervisor_name,status,ack_at,selfie_at,submitted_at,worker_count,result').eq('date',S.today)) : [];
+  const [zone,sessions]=await Promise.all([ needZone? q(()=>sb.from('verify_settings').select('*').eq('id','zone').maybeSingle()) : Promise.resolve(v.zone), q(()=>sb.from('verify_sessions').select('*').in('id',[S.today,S.today+'_pm'])) ]);
+  const sessL=Array.isArray(sessions)?sessions:[]; v.sess={ am:sessL.find(x=>x.id===S.today)||null, pm:sessL.find(x=>x.id===S.today+'_pm')||null };
+  const allChecks= sessL.length? (await q(()=>sb.from('verify_checks').select('id,session_id,supervisor_id,supervisor_name,status,ack_at,selfie_at,submitted_at,worker_count,result').eq('date',S.today)))||[] : [];
+  if(S.profile&&S.profile.role==='supervisor'){   // المشرف: بنختار الجلسة اللي ليه فيها نداء (المسائية لو شغّالة)
+    const me0=S.session.user.id, mine=allChecks.filter(c=>c.supervisor_id===me0), pmC=mine.find(c=>c.session_id===S.today+'_pm'), amC=mine.find(c=>c.session_id===S.today);
+    v.shift=(pmC&&v.sess.pm&&v.sess.pm.status==='calling')?'pm':(amC?'am':(pmC?'pm':'am'));
+  }
+  const session=v.sess[fvShift()];
+  const checks=allChecks.filter(c=>c.session_id===fvSid());
   if(fvStaff() && !(S.cardHolders&&S.cardHolders.length)){ try{ await loadCardHolders(); }catch(e){} }
   let faces=v.faces||[];
-  const _isSup=!!(S.profile&&S.profile.role==='supervisor');
+  const _isSup=!!(S.profile&&S.profile.role==='supervisor')||fvIsSenior();
   if(session && (fvStaff()||_isSup) && S.tab==='verify' && (!isTick || Date.now()-(v.facesAt||0)>90000)){
-    let qf=sb.from('verify_faces').select('id,kind,label_user_id,thumb,created_at,owner_id,gender').eq('date',S.today).order('created_at');
+    let qf=sb.from('verify_faces').select('id,kind,label_user_id,thumb,created_at,owner_id,gender').eq('session_id',fvSid()).order('created_at');
     if(_isSup) qf=qf.eq('owner_id',S.session.user.id);
     const f=await q(()=>qf);
     if(f){ faces=f; v.facesAt=Date.now(); }
@@ -1700,7 +1713,7 @@ async function loadVerify(isTick){
 let fvTickBusy=false, fvSecs=0;
 async function verifyTick(force){
   if(fvTickBusy||!S.session||!S.profile||document.visibilityState!=='visible') return;
-  if(!['admin','opm','hk_manager','supervisor'].includes(S.profile.role)) return;
+  if(!['admin','opm','hk_manager','supervisor','hk_senior_supervisor'].includes(S.profile.role)) return;
   fvTickBusy=true;
   try{ const ch=await loadVerify(true); fvAlarmCheck(); if((ch||force) && (S.tab==='verify'||S.tab==='today') && !document.getElementById('fv-scan') && !document.getElementById('fv-zone-ov') && !S.modal) render(); }
   finally{ fvTickBusy=false; }
@@ -1980,22 +1993,23 @@ async function fvStartCall(){
   if(!ses||!['enrolled','closed'].includes(ses.status)){ toast('لازم يخلّص رفع وجوه العمالة والمشرفين الأول',false); return; }
   const wasClosed=ses.status==='closed';
   if(wasClosed && !((+ses.workers_count||0)>0 && (+ses.supervisors_count||0)>0)){ toast('مفيش وجوه مسجّلة — سجّل وجوه العمالة والمشرفين الأول',false); return; }
-  // النداء بيروح للمشرفين الحاضرين فعليًا في الوردية الصباحية بس — الغايبين والمسائية لأ
-  const morningPresent=u=>(S.presence||[]).some(p=>p.user_id===u.id && (p.shift||'morning')==='morning' && p.present===true);
+  // النداء بيروح للمشرفين الحاضرين فعليًا في وردية الجلسة دي بس (صباحي أو مسائي)
+  const shKey=fvShift()==='pm'?'evening':'morning', shAr=fvShift()==='pm'?'المسائية':'الصباحية', sid=fvSid();
+  const morningPresent=u=>(S.presence||[]).some(p=>p.user_id===u.id && (p.shift||'morning')===shKey && p.present===true);
   const sups=(S.users||[]).filter(u=>u.role==='supervisor'&&u.active&&morningPresent(u));
-  if(!sups.length){ toast('مفيش مشرفين حاضرين فعليًا في الوردية الصباحية — حضّرهم الأول',false); return; }
-  if(!confirm((wasClosed?'هتبدأ جولة تحقق جديدة بنفس الوجوه المسجلة، وتقرير الجولة السابقة هيتمسح.\n':'')+'هيتبعت النداء لـ '+sups.length+' مشرف حاضر فعليًا (الغايبين والمسائية مش هيوصلهم) ويبدأ تايمر '+FV_TIMER_MIN+' دقيقة. تكمل؟')) return;
+  if(!sups.length){ toast('مفيش مشرفين حاضرين فعليًا في الوردية '+shAr+' — حضّرهم الأول',false); return; }
+  if(!confirm((wasClosed?'هتبدأ جولة تحقق جديدة بنفس الوجوه المسجلة، وتقرير الجولة السابقة هيتمسح.\n':'')+'هيتبعت النداء لـ '+sups.length+' مشرف حاضر فعليًا (الغايبين وباقي الورديات مش هيوصلهم) ويبدأ تايمر '+FV_TIMER_MIN+' دقيقة. تكمل؟')) return;
   const now=new Date(), dl=new Date(now.getTime()+FV_TIMER_MIN*60000);
-  if(wasClosed){ const d0=await sb.from('verify_checks').delete().eq('session_id',S.today); if(d0.error){ toast('تعذّر تصفية الجولة السابقة: '+d0.error.message,false); return; } }
-  let r=await sb.from('verify_sessions').update({ status:'calling', summary:null, closed_at:null, call_started_by:S.session.user.id, call_started_at:now.toISOString(), call_deadline:dl.toISOString() }).eq('id',S.today);
+  if(wasClosed){ const d0=await sb.from('verify_checks').delete().eq('session_id',sid); if(d0.error){ toast('تعذّر تصفية الجولة السابقة: '+d0.error.message,false); return; } }
+  let r=await sb.from('verify_sessions').update({ status:'calling', summary:null, closed_at:null, call_started_by:S.session.user.id, call_started_at:now.toISOString(), call_deadline:dl.toISOString() }).eq('id',sid);
   if(r.error){ toast('تعذّر بدء النداء: '+r.error.message,false); return; }
-  r=await sb.from('verify_checks').insert(sups.map(u=>({ id:uid('vc'), session_id:S.today, date:S.today, supervisor_id:u.id, supervisor_name:shownNameRaw(u.id)||'بدون اسم' })));
-  if(r.error){ await sb.from('verify_sessions').update({ status:'enrolled', call_deadline:null, call_started_at:null }).eq('id',S.today); toast('تعذّر إرسال النداء: '+r.error.message,false); return; }
+  r=await sb.from('verify_checks').insert(sups.map(u=>({ id:uid('vc'), session_id:sid, date:S.today, supervisor_id:u.id, supervisor_name:shownNameRaw(u.id)||'بدون اسم' })));
+  if(r.error){ await sb.from('verify_sessions').update({ status:'enrolled', call_deadline:null, call_started_at:null }).eq('id',sid); toast('تعذّر إرسال النداء: '+r.error.message,false); return; }
   await loadVerify(); render(); toast('تم إرسال النداء لـ '+sups.length+' مشرف',true);
 }
 async function fvRunNow(){
   if(!confirm('تشغّل المطابقة دلوقتي وتقفل الجلسة؟')) return;
-  const {error}=await sb.rpc('verify_run_matching',{ p_session:S.today });
+  const {error}=await sb.rpc('verify_run_matching',{ p_session:fvSid() });
   if(error){ toast('تعذّر تشغيل المطابقة: '+error.message,false); return; }
   await loadVerify(); render(); toast('تمت المطابقة',true);
 }
@@ -2046,10 +2060,10 @@ function fvReportHtml(ses,checks,title){
   if(ses&&['calling','closed'].includes(ses.status)){
     h+=`<div class="section-title"><h2>${title||(ses.status==='calling'?'حالة المشرفين الآن':'تقرير النداء')}</h2></div>`;
     if(ses.status==='closed'&&ses.summary){ const s=ses.summary;
-      h+=`<div class="stat-row" style="margin-bottom:12px;"><div class="stat blue"><div class="num">${s.workers_morning}</div><div class="lbl">وجوه الصبح</div></div><div class="stat ink"><div class="num">${s.scanned_total}</div><div class="lbl">وجوه اتصورت بعد النداء</div></div><div class="stat mint"><div class="num">${s.ok}</div><div class="lbl">مشرف مطابق</div></div><div class="stat coral"><div class="num">${s.bad+s.no_response}</div><div class="lbl">غير مطابق / لم يستجب</div></div><div class="stat amber"><div class="num">${s.missing_n}</div><div class="lbl">وجه مفقود</div></div><div class="stat coral"><div class="num">${s.new_n}</div><div class="lbl">وجه جديد</div></div></div>`; }
+      h+=`<div class="stat-row" style="margin-bottom:12px;"><div class="stat blue"><div class="num">${s.workers_morning}</div><div class="lbl">${String(ses.id||'').endsWith('_pm')?'وجوه المسائية':'وجوه الصبح'}</div></div><div class="stat ink"><div class="num">${s.scanned_total}</div><div class="lbl">وجوه اتصورت بعد النداء</div></div><div class="stat mint"><div class="num">${s.ok}</div><div class="lbl">مشرف مطابق</div></div><div class="stat coral"><div class="num">${s.bad+s.no_response}</div><div class="lbl">غير مطابق / لم يستجب</div></div><div class="stat amber"><div class="num">${s.missing_n}</div><div class="lbl">وجه مفقود</div></div><div class="stat coral"><div class="num">${s.new_n}</div><div class="lbl">وجه جديد</div></div></div>`; }
     h+=(checks||[]).map(c=>`<div class="card" style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b>${esc(shownNameRaw(c.supervisor_id)||cleanStored(c.supervisor_name)||'بدون اسم')}</b>${cardHolderOf(c.supervisor_id)?`<span style="font-size:11.5px;color:var(--text-dim);">(${esc(c.supervisor_name||'')})</span>`:''}<span>${FV_STATUS[c.status]||c.status}${c.worker_count?` · ${c.worker_count} وجه`:''}</span></div>${['matched','mismatch','no_response'].includes(c.status)?`<div style="margin-top:8px;">${fvResultHtml(c)}</div>`:''}</div>`).join('') || '<div class="empty-state">لا توجد بيانات</div>';
     const mis=(checks||[]).find(c=>c.result&&c.result.missing&&c.result.missing.length);
-    if(mis) h+=`<div class="card" style="margin-bottom:10px;"><b>ظهروا الصبح ولم يظهروا في أي تحقق (${mis.result.missing_n})</b>${fvThumbs(mis.result.missing.map(m=>m.t),'#6c757d')}</div>`;
+    if(mis) h+=`<div class="card" style="margin-bottom:10px;"><b>ظهروا ${String((ses&&ses.id)||'').endsWith('_pm')?'في المسائية':'الصبح'} ولم يظهروا في أي تحقق (${mis.result.missing_n})</b>${fvThumbs(mis.result.missing.map(m=>m.t),'#6c757d')}</div>`;
   }
   return h;
 }
@@ -2096,6 +2110,58 @@ async function fvEnrolTeam(append){
   await loadVerify(); render();
   toast(res.queued||ZW.isOffline()? ('اتحفظ '+r.faces.length+' وجه على الموبايل — هيترفعوا أول ما النت يرجع') : (append?('اتضاف '+r.faces.length+' وجه لفريقك'):('تم رفع '+r.faces.length+' وجه')),true);
 }
+/* ---- الوردية المسائية: السنيور بيصوّر المشرفين والعمال ---- */
+function fvPmPanelHtml(){
+  const v=S.verify, ses=v.session, me=S.session.user.id, senior=fvIsSenior();
+  const open=fvPmOpen();
+  const locked=!!(ses&&ses.status==='calling') || (!fvAdm()&&(!open||!!(ses&&ses.status==='closed')));
+  const dis=locked?'disabled':'';
+  const faces=(v.faces||[]), wF=faces.filter(f=>f.kind==='worker'), sF=faces.filter(f=>f.kind==='supervisor');
+  const mySup=(S.users||[]).filter(u=>u.role==='supervisor'&&u.active);
+  const opts=sel=>`<option value="">اسم المشرف</option>`+mySup.map(u=>`<option value="${u.id}" ${sel===u.id?'selected':''}>${esc(shownNameRaw(u.id)||'بدون اسم')}</option>`).join('');
+  const thumb=(f,col)=>`<div style="position:relative;text-align:center;"><img data-fvz="1" src="${f.thumb}" style="width:64px;height:64px;border-radius:12px;object-fit:cover;border:2px solid ${col};cursor:zoom-in;">${(!locked&&(fvAdm()||f.owner_id===me))?`<button data-fv-pmdel="${f.id}" title="مسح" style="position:absolute;top:-6px;inset-inline-start:-6px;border:none;border-radius:50%;width:20px;height:20px;background:var(--coral);color:#fff;font-size:12px;line-height:20px;cursor:pointer;">×</button>`:''}${f.kind==='supervisor'?`<select data-fv-label="${f.id}" style="display:block;font-size:11px;max-width:96px;margin-top:4px;" ${(fvAdm()||f.owner_id===me)?'':'disabled'}>${opts(f.label_user_id)}</select>`:''}</div>`;
+  const note=senior? (open?'صوّر كل المشرفين والعمال الحاضرين في الوردية المسائية لحد الساعة 6 م':'تصوير الوردية المسائية اتقفل الساعة 6 م') : 'الوجوه دي بيصوّرها سنيور الوردية المسائية لحد 6 م — وبعدين تبدأ أنت النداء للمشرفين الحاضرين مساءً.';
+  return `<div class="card" style="margin-bottom:14px;"><div style="font-weight:900;font-size:16px;margin-bottom:4px;">🌙 الوردية المسائية — تصوير المشرفين والعمال</div>
+    <div style="font-size:12.5px;color:${open?'var(--text-dim)':'var(--coral)'};margin-bottom:10px;">${note}</div>
+    <div class="stat-row"><div class="stat blue"><div class="num">${sF.length}</div><div class="lbl">مشرفين</div></div><div class="stat blue"><div class="num">${wF.length}</div><div class="lbl">عمال</div></div></div></div>
+    <div class="section-title"><h2>المشرفين</h2></div><div class="card" style="margin-bottom:14px;">
+      ${sF.length?`<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;">${sF.map(f=>thumb(f,'#549C42')).join('')}</div>`:'<div style="font-size:13px;color:var(--text-dim);margin-bottom:10px;">لسه محدش اتصوّر</div>'}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">${sF.length?`<button class="primary-btn" id="fv-pm-sup-add" ${dis}>➕ إضافة مشرف</button>`:''}<button class="${sF.length?'ghost-btn':'primary-btn'}" id="fv-pm-sup" ${dis}>${ICON.faceScan(16)} ${sF.length?'إعادة تصوير المشرفين':'ابدأ تصوير المشرفين'}</button></div></div>
+    <div class="section-title"><h2>العمال</h2></div><div class="card" style="margin-bottom:14px;">
+      ${wF.length?`<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;">${wF.map(f=>thumb(f,'#3b8be6')).join('')}</div>`:'<div style="font-size:13px;color:var(--text-dim);margin-bottom:10px;">لسه محدش اتصوّر</div>'}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">${wF.length?`<button class="primary-btn" id="fv-pm-wrk-add" ${dis}>➕ إضافة عمال</button>`:''}<button class="${wF.length?'ghost-btn':'primary-btn'}" id="fv-pm-wrk" ${dis}>${ICON.faceScan(16)} ${wF.length?'إعادة تصوير العمال':'ابدأ تصوير العمال'}</button></div></div>`;
+}
+function fvSeniorHtml(){
+  const me=S.session.user.id, here=myShiftOf(me)==='evening';
+  if(!here) return `<div class="card"><div class="empty-state"><span class="em">🌙</span>التحقق من الهوية المسائي بيتم من سنيور الوردية المسائية الحاضر — سجّل حضورك في الوردية المسائية الأول.</div></div>`;
+  return fvPmPanelHtml();
+}
+async function fvPmEnrol(kind,append){
+  const v=S.verify, me=S.session.user.id, ses=v.session;
+  if(ses&&ses.status==='calling'){ toast('فيه تحقق شغّال دلوقتي — استنى لحد ما يخلص',false); return; }
+  if(!fvPmOpen()){ toast('تصوير الوردية المسائية اتقفل الساعة 6 م',false); return; }
+  if(ses&&ses.status==='closed'){ if(!fvAdm()){ toast('جلسة التحقق المسائية اتقفلت',false); return; } if(!confirm('جلسة التحقق المسائية اتقفلت — لو صوّرت وجوه جديدة تقريرها هيتمسح وتبدأ جولة جديدة. تكمل؟')) return; }
+  const had=(v.faces||[]).some(f=>f.kind===kind&&(fvAdm()||f.owner_id===me));
+  if(!append && had && !confirm('فيه وجوه متصوّرة قبل كده — التصوير من الأول هيستبدل وجوهك. تكمل؟')) return;
+  let seed=[];
+  if(append){ try{ const q=await sb.from('verify_faces').select('emb').eq('session_id',fvSid()).eq('kind',kind); seed=((q&&q.data)||[]).map(x=>({ e:x.emb })).filter(x=>Array.isArray(x.e)); }catch(e){} }
+  const r=await fvOpenScanner({ title:(kind==='supervisor'?'تصوير المشرفين — الوردية المسائية':'تصوير العمال — الوردية المسائية'), selfie:false, zoneCheck:false, seed, finishLabel:'تم الانتهاء من التصوير' });
+  if(!r) return;
+  if(!r.faces.length){ toast('مفيش وجوه اتسجلت',false); return; }
+  const res=await sb.rpc('verify_enrol_pm',{ p_day:S.today, p_kind:kind, p_faces:r.faces.map(f=>({ e:f.e, t:f.t, g:f.g||null })), p_append:!!append, p_captured:new Date().toISOString() });
+  if(res.error){ toast('تعذّر رفع الوجوه: '+res.error.message,false); return; }
+  v.facesAt=0; await loadVerify(); render();
+  toast(res.queued||ZW.isOffline()? ('اتحفظ '+r.faces.length+' وجه على الموبايل — هيترفعوا أول ما النت يرجع') : ('اتصوّر '+r.faces.length+(kind==='supervisor'?' مشرف':' عامل')),true);
+}
+async function fvPmDelete(id){
+  if(!fvPmOpen()){ toast('تصوير الوردية المسائية اتقفل الساعة 6 م',false); return; }
+  if(!confirm('تمسح الوجه ده؟')) return;
+  const res=await sb.rpc('verify_delete_face_pm',{ p_id:id, p_captured:new Date().toISOString() });
+  if(res.error){ toast('تعذّر المسح: '+res.error.message,false); return; }
+  S.verify.faces=(S.verify.faces||[]).filter(f=>f.id!==id); S.verify.facesAt=0;
+  try{ await loadVerify(); }catch(e){}
+  render(); toast(res.queued||ZW.isOffline()?'اتحفظ المسح — هيتنفذ أول ما النت يرجع':'تم مسح الوجه',true);
+}
 async function fvDeleteFace(id){
   if(!fvEnrolOpen()){ toast('تسجيل الوجوه الصباحي اتقفل الساعة 10 ص',false); return; }
   if(S.verify.session&&['calling','closed'].includes(S.verify.session.status)){ toast('مينفعش المسح دلوقتي — التحقق بدأ',false); return; }
@@ -2131,6 +2197,7 @@ function renderVerify(){
     else body=`<div style="text-align:center;color:var(--coral);font-weight:800;">انتهى وقت التحقق</div>`;
     return `<div class="card"><div style="font-weight:900;font-size:16px;margin-bottom:10px;">🔔 التحقق من الهوية</div>${body}${note}</div>`;
   }
+  if(role==='hk_senior_supervisor') return fvSeniorHtml();
   if(role==='opm_sv'){   // عرض فقط: أعداد العمالة بتاعة النهارده من غير أى تعديل
     const wc=ses?(+ses.workers_count||0):0, sc=ses?(+ses.supervisors_count||0):0;
     return `<div class="card"><div style="font-weight:900;font-size:16px;margin-bottom:10px;">التحقق من الهوية — ${esc(S.today)} <span style="font-size:11px;color:var(--text-dim);font-weight:600;">(عرض فقط)</span></div>
@@ -2143,13 +2210,15 @@ function renderVerify(){
   const wF=v.faces.filter(f=>f.kind==='worker'), sF=v.faces.filter(f=>f.kind==='supervisor');
   const locked=!!(ses&&ses.status==='calling') || !enrolOpen;
   let h='';
+  h+=`<div style="display:flex;gap:8px;margin-bottom:12px;"><button class="${fvShift()==='am'?'primary-btn':'ghost-btn'}" data-fv-shift="am">☀️ الصباحية</button><button class="${fvShift()==='pm'?'primary-btn':'ghost-btn'}" data-fv-shift="pm">🌙 المسائية</button></div>`;
   h+=`<div class="card" style="margin-bottom:14px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
     <div><div style="font-weight:900;">📍 زون المشروع</div><div style="font-size:12.5px;color:var(--text-dim);margin-top:2px;">${z? `Lat ${(+z.lat).toFixed(5)} · Lng ${(+z.lng).toFixed(5)} · نصف القطر ${Math.round(z.radius_m)} م` : '<span style="color:var(--coral);font-weight:800;">لم يتم تحديد الزون بعد</span>'}</div></div>
     ${role==='admin'?`<button class="ghost-btn" id="fv-zone-btn">🗺️ تحديد الزون من الخريطة</button>`:''}</div></div>`;
-  h+=`<div class="card" style="margin-bottom:14px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div><div style="font-weight:900;">التحقق من الهوية — ${esc(S.today)}</div><div style="font-size:13px;margin-top:2px;">${ses? stLabel[ses.status] : 'لم يبدأ تسجيل الوجوه الصباحية'}${ses&&ses.status==='calling'?` · المتبقي <b data-fvleft>${fvFmtLeft(fvLeftMs())}</b>`:''}</div></div>
+  h+=`<div class="card" style="margin-bottom:14px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div><div style="font-weight:900;">التحقق من الهوية${fvShift()==='pm'?' (المسائية)':''} — ${esc(S.today)}</div><div style="font-size:13px;margin-top:2px;">${ses? stLabel[ses.status] : (fvShift()==='pm'?'لم يبدأ تصوير الوردية المسائية':'لم يبدأ تسجيل الوجوه الصباحية')}${ses&&ses.status==='calling'?` · المتبقي <b data-fvleft>${fvFmtLeft(fvLeftMs())}</b>`:''}</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">${fvAdm()&&ses&&['enrolled','closed'].includes(ses.status)?`<button class="primary-btn" id="fv-call">🔔 ${ses.status==='closed'?'بدء تحقق جديد':'بدء النداء'}</button>`:''}${fvAdm()&&ses&&ses.status==='calling'&&fvLeftMs()<=0?`<button class="primary-btn" id="fv-run">تشغيل المطابقة الآن</button>`:''}</div></div>
-    <div class="stat-row" style="margin-top:12px;"><div class="stat blue"><div class="num">${wF.length}</div><div class="lbl">وجوه العمالة الصباحية</div></div><div class="stat blue"><div class="num">${wF.filter(f=>f.gender==='m').length}</div><div class="lbl">ولاد</div></div><div class="stat coral"><div class="num">${wF.filter(f=>f.gender==='f').length}</div><div class="lbl">بنات</div></div><div class="stat mint"><div class="num">${sF.length}</div><div class="lbl">وجوه المشرفين</div></div></div>${note}</div>`;
-  if(mgr){
+    <div class="stat-row" style="margin-top:12px;"><div class="stat blue"><div class="num">${wF.length}</div><div class="lbl">${fvShift()==='pm'?'وجوه العمال المسائية':'وجوه العمالة الصباحية'}</div></div><div class="stat blue"><div class="num">${wF.filter(f=>f.gender==='m').length}</div><div class="lbl">ولاد</div></div><div class="stat coral"><div class="num">${wF.filter(f=>f.gender==='f').length}</div><div class="lbl">بنات</div></div><div class="stat mint"><div class="num">${sF.length}</div><div class="lbl">وجوه المشرفين</div></div></div>${note}</div>`;
+  if(mgr&&fvShift()==='pm'){ h+=fvPmPanelHtml(); }
+  else if(mgr){
     const sups=(S.users||[]).filter(u=>u.role==='supervisor'&&u.active);
     h+=`${fvWorkersAdminHtml(wF,enrolOpen)}
       <div class="section-title"><h2>تحقق المشرفين</h2></div><div class="card" style="margin-bottom:14px;">
@@ -2179,6 +2248,12 @@ function bindVerify(){
   if(b('fv-enrol-sup')) b('fv-enrol-sup').onclick=()=>fvEnrolScan('supervisor');
   if(b('fv-enrol-sup-add')) b('fv-enrol-sup-add').onclick=()=>fvEnrolScan('supervisor',true);
   if(b('fv-sup-start')) b('fv-sup-start').onclick=fvSupStart;
+  document.querySelectorAll('[data-fv-shift]').forEach(x=>x.onclick=async()=>{ S.verify.shift=x.dataset.fvShift; S.verify.facesAt=0; try{ await loadVerify(); }catch(e){} render(); });
+  if(b('fv-pm-sup')) b('fv-pm-sup').onclick=()=>fvPmEnrol('supervisor',false);
+  if(b('fv-pm-sup-add')) b('fv-pm-sup-add').onclick=()=>fvPmEnrol('supervisor',true);
+  if(b('fv-pm-wrk')) b('fv-pm-wrk').onclick=()=>fvPmEnrol('worker',false);
+  if(b('fv-pm-wrk-add')) b('fv-pm-wrk-add').onclick=()=>fvPmEnrol('worker',true);
+  document.querySelectorAll('[data-fv-pmdel]').forEach(x=>x.onclick=(ev)=>{ ev.stopPropagation(); fvPmDelete(x.dataset.fvPmdel); });
   document.querySelectorAll('[data-fv-label]').forEach(sel=>sel.onchange=async()=>{ const {error}=await sb.from('verify_faces').update({ label_user_id:sel.value||null }).eq('id',sel.dataset.fvLabel); if(error) toast('تعذّر الحفظ: '+error.message,false); else { const f=S.verify.faces.find(x=>x.id===sel.dataset.fvLabel); if(f) f.label_user_id=sel.value||null; } });
   verifyTick(true);
 }
