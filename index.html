@@ -769,7 +769,7 @@ const ASSET_ORA='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAClCAYAAADmt
    ===================================================================================== */
 const ZW = (function(){
   const st = { net:'online', syncing:false, authNeeded:false, justSynced:false, lastSync:0, uid:null };
-  const QUEUEABLE_RPC = new Set(['verify_enrol_pm','verify_delete_face_pm','complete_facade_tower','cancel_facade_tower_completion','verify_enrol_team','verify_delete_face']);
+  const QUEUEABLE_RPC = new Set(['facade_verify_enrol','facade_verify_delete_face','verify_enrol_pm','verify_delete_face_pm','complete_facade_tower','cancel_facade_tower_completion','verify_enrol_team','verify_delete_face']);
   const FILTERS = new Set(['eq','neq','gt','gte','lt','lte','in','is','like','ilike','match','not','or','filter','contains','containedBy','overlaps']);
   const TABLE_AR = { delivery_units:'وحدة تسليم', unit_notes:'ملاحظة وحدة', paid_service_orders:'خدمة مدفوعة', pest_control_requests:'مكافحة حشرات', complaints:'شكوى', task_runs:'مهمة مجدولة', task_run_items:'بند مهمة', svc_items:'بند خدمة', svc_lists:'قائمة خدمة', svc_presence:'حضور خدمة', facade_works:'نظافة واجهات', waste_removal_jobs:'رفع مخلفات', urgent_tasks:'تاسك مستعجل', attendance_records:'حضور', daily_presence:'حضور اليوم', client_violations:'مخالفة عميل', client_violation_photos:'صورة مخالفة', side_service_units:'خدمة جانبية', notifications:'تنبيه', pest_schedule_done:'جدول مكافحة', hk_worker_counts:'عدد عمالة', hk_zone_assignments:'توزيع زون', hk_supervisor_assignments:'توزيع مشرف', card_handover:'استلام كروت' };
   const KIND_AR = { insert:'إضافة', update:'تعديل', upsert:'حفظ', delete:'حذف', rpc:'إجراء' };
@@ -1480,7 +1480,7 @@ function renderGreeting(){
   const nm = myName();
   return `<div class="card" style="padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span style="font-weight:900;font-size:14.5px;">${greet} يا ${esc(nm)} 👋</span><span style="font-size:12px;color:var(--text-dim);">${esc(fmtDate(S.today))}</span></div>`;
 }
-const TAB_SUB={home:'نظرة لحظية على الطلبات والعمالة والمهمات اليومية',orders:'متابعة أوردرات الخدمة المدفوعة من الطلب لحد التنفيذ',deliveries:'وحدات التسليم المجدولة ومتابعة تنفيذها',pest:'طلبات وجداول مكافحة الحشرات',facade:'أعمال وأوردرات نظافة الواجهات',waste:'أعمال رفع المخلفات ومتابعتها',attendance:'حضور الورديات والعجز والخصومات',verify:'التحقق من هوية العمالة والمشرفين',distribution:'التوزيع اليومي واعتماد المهمات',violations:'تسجيل ومتابعة مخالفات العملاء',complaints:'الشكاوى المسجلة وحالتها',suppliers:'الموردون والميزانيات والفواتير'};
+const TAB_SUB={home:'نظرة لحظية على الطلبات والعمالة والمهمات اليومية',orders:'متابعة أوردرات الخدمة المدفوعة من الطلب لحد التنفيذ',deliveries:'وحدات التسليم المجدولة ومتابعة تنفيذها',pest:'طلبات وجداول مكافحة الحشرات',facade:'أعمال وأوردرات نظافة الواجهات',fscaff:'فحص السقالات الكهربائية يومياً مع المقاول',fverify:'تصوير عمال المقاول والتحقق من هويتهم',waste:'أعمال رفع المخلفات ومتابعتها',attendance:'حضور الورديات والعجز والخصومات',verify:'التحقق من هوية العمالة والمشرفين',distribution:'التوزيع اليومي واعتماد المهمات',violations:'تسجيل ومتابعة مخالفات العملاء',complaints:'الشكاوى المسجلة وحالتها',suppliers:'الموردون والميزانيات والفواتير'};
 function renderPageHead(tabs){
   const t=(tabs||[]).find(x=>x[0]===S.tab); if(!t) return '';
   const sub=TAB_SUB[S.tab];
@@ -1593,7 +1593,7 @@ async function loadZoneData(){
 async function loadWorkerCounts(){ const r=await dbSelectQuiet('hk_worker_counts',{date:S.today}); if(r) S.workerCounts=r; }
 async function loadLabor(){ const r=await dbSelectQuiet('hk_labor_distribution',{date:S.today}); if(r) S.laborDist=r; }
 
-const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', rfp:'list', adminpanel:'users', vault:'lock', opmlog:'users' };
+const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', rfp:'list', adminpanel:'users', vault:'lock', opmlog:'users', fscaff:'list', fverify:'faceScan' };
 
 /* ===== Admin Panel (admin / OPM): sub-screens grouped under one tab ===== */
 const AP_SUBS=[['reports','التقارير'],['zones','الزونات'],['tasks','المهمات المجدولة'],['users','المستخدمون'],['logs','سجل النشاط'],['myname','بياناتي']];
@@ -1613,22 +1613,169 @@ function apSubnav(){
 
 /* ============================= ROLE → TABS ============================= */
 function tabsForRole(role){
-  const adminTabs = [['home','الرئيسية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['facade','نظافة الواجهات'],['waste','رفع المخلفات'],['sideservices','الخدمات الجانبية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['attendance','الحضور'],['violations','مخالفات العملاء'],['complaints','الشكاوى'],['suppliers','ملف الموردين'],['opmlog','مشرفو OPM'],['rfp','RFPs'],['adminpanel','Admin Panel']];
+  const adminTabs = [['home','الرئيسية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['facade','نظافة الواجهات'],['fscaff','سقالات الواجهات'],['fverify','تحقق عمال الواجهات'],['waste','رفع المخلفات'],['sideservices','الخدمات الجانبية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['attendance','الحضور'],['violations','مخالفات العملاء'],['complaints','الشكاوى'],['suppliers','ملف الموردين'],['opmlog','مشرفو OPM'],['rfp','RFPs'],['adminpanel','Admin Panel']];
   if(role==='admin') return adminTabs;
   if(role==='opm') return adminTabs; // نفس صلاحيات الإدارة بالظبط
   if(role==='fm_dispatcher') return [['orders','أوردرات الخدمة المدفوعة'],['deliveries','وحدات التسليم اليوم'],['pest','مكافحة الحشرات'],['complaints','الشكاوى']];
-  if(role==='facade_sv') return [['facade','نظافة الواجهات']];
+  if(role==='facade_sv') return [['facade','نظافة الواجهات'],['fscaff','السقالات'],['fverify','التحقق']];
   if(role==='pest_sv') return [['pest','مكافحة الحشرات']];
   if(role==='waste_sv') return [['waste','رفع المخلفات']];
   if(role==='supervisor') return [['today','قائمة اليوم'],['verify','التحقق من الهوية'],['violations','مخالفات العملاء']];
   if(role==='hk_manager') return [['home','الرئيسية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['violations','مخالفات العملاء'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة'],['tasks','المهمات المجدولة']];
-  if(role==='opm_sv') return [['home','الرئيسية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['facade','نظافة الواجهات'],['verify','التحقق من الهوية'],['attendance','الحضور'],['violations','مخالفات العملاء']];
+  if(role==='opm_sv') return [['home','الرئيسية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['facade','نظافة الواجهات'],['fscaff','سقالات الواجهات'],['fverify','تحقق عمال الواجهات'],['verify','التحقق من الهوية'],['attendance','الحضور'],['violations','مخالفات العملاء']];
   if(role==='hk_admin') return [['distribution','توزيع المسئولين'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
   if(role==='hk_senior_supervisor') return [['distribution','التوزيع واعتماد المهمات'],['verify','التحقق من الهوية (مسائي)'],['violations','مخالفات العملاء'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
   return [];
 }
 
 /* ============================= RENDER ROOT ============================= */
+
+/* ============================= نظافة الواجهات: سقالات اليوم + تحقق عمال المقاول ============================= */
+const FSC_ITEMS=['طول السقالة وفقاً للرسم الهندسي للموقع','ربط مسامير الزراع بطريقة محكمة','التأكد من صحة مسار الوايرات','التأكد من سلامة الوايرات أثناء النقل والتركيب','تكامل هيكل السقالة وخلوه من العيوب','ثبات القاعدة وسلامة التثبيت','سلامة المنصات والحواجز','نظام التثبيت الجانبي مستقر','تثبيت الكابلات بجسم السقالة','زر التوقف الطارئ يعمل بكفاءة','فحص المكابح الأساسية والأمان','وحدة التحكم تعمل بسلاسة ( صعود / نزول )','فحص سرعة استجابة المواتير','فحص قواطع الكهرباء','تشغيل تجريبي للسقالة','مراجعة تركيب الكابلات بالمواتير ولوحة الكهرباء','فحص المحركات والتأكد من عدم وجود أي ملاحظات','فحص لوحة التحكم وأنها خالية من العيوب','سلامة كابل الكهرباء وعدم وجود تلف','لا توجد عوائق أو مخاطر في منطقة العمل','لا توجد اهتزازات غير طبيعية أثناء التشغيل','صوت المحرك ضمن النطاق الطبيعي','غطاء صندوق التحكم محكم الإغلاق','نقل وتخزين القطع المفكوكة إن وجد','تصوير السقالة بجميع تفاصيلها بعد انتهاء الأعمال'];
+function fscSt(){ if(!S.fsc) S.fsc={ scaffolds:[], checks:[], day:null, open:null, draft:null, loaded:false, faces:[], pres:[], fday:null }; return S.fsc; }
+function fscStaff(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'; }
+function fscCanEdit(){ const f=fscSt(); const r=S.profile&&S.profile.role; return fscStaff() || (r==='facade_sv' && (f.day||S.today)===S.today); }
+async function loadFSC(){
+  const f=fscSt(); if(!f.day) f.day=S.today;
+  const q=async fn=>{ try{ const r=await fn(); return r.error?null:r.data; }catch(e){ return null; } };
+  if(!f.scaffolds.length) f.scaffolds=(await q(()=>sb.from('facade_scaffolds').select('*').eq('active',true).order('position')))||[];
+  f.checks=(await q(()=>sb.from('facade_scaffold_checks').select('*').eq('date',f.day)))||[];
+  f.loaded=true;
+}
+function fscStamp(file){ return new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{ const sc=Math.min(1,800/Math.max(im.width,im.height)); const c=document.createElement('canvas'); c.width=Math.round(im.width*sc); c.height=Math.round(im.height*sc); const x=c.getContext('2d'); x.drawImage(im,0,0,c.width,c.height); const t=new Date().toLocaleString('en-GB',{ timeZone:'Africa/Cairo', hour12:false }); const h=Math.max(26,Math.round(c.width/24)); x.font='bold '+Math.round(h*.6)+'px sans-serif'; x.fillStyle='rgba(0,0,0,.65)'; x.fillRect(0,c.height-h,x.measureText(t).width+18,h); x.fillStyle='#fff'; x.fillText(t,9,c.height-Math.round(h*.28)); res(c.toDataURL('image/jpeg',.5)); }; im.onerror=()=>res(null); im.src=fr.result; }; fr.onerror=()=>res(null); fr.readAsDataURL(file); }); }
+function fscOpenForm(id){
+  const f=fscSt(); const ex=f.checks.find(c=>c.scaffold_id===id); f.open=id;
+  f.draft=ex? JSON.parse(JSON.stringify({ inspector:ex.inspector||'', supervisor:ex.supervisor||'', pre_notes:ex.pre_notes||[], items:ex.items||{}, extra_notes:ex.extra_notes||'', company_sign:ex.company_sign||'', client_sign:ex.client_sign||'', status:ex.status||'draft' }))
+    : { inspector:(S.profile&&S.profile.full_name)||'', supervisor:'', pre_notes:[], items:{}, extra_notes:'', company_sign:'', client_sign:'', status:'draft' };
+  while(f.draft.pre_notes.length<5) f.draft.pre_notes.push({ t:'', p:null });
+  render();
+}
+function renderFScaff(){
+  const f=fscSt(); const day=f.day||S.today; const role=S.profile.role;
+  if(f.open) return renderFscForm();
+  const doneN=f.scaffolds.filter(s=>{ const c=f.checks.find(x=>x.scaffold_id===s.id); return c&&c.status==='done'; }).length;
+  return `<div class="card" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+    <div><h3 style="margin:0 0 4px;font-size:15px;">فحص السقالات اليومي — ZED Towers Zayed</h3><div style="font-size:12.5px;color:var(--text-dim);">نموذج نقل وتشغيل سقالة كهربائية · ${doneN} من ${f.scaffolds.length} اتقفلوا</div></div>
+    ${role==='facade_sv'?`<b>${esc(day)}</b>`:`<div class="form-row" style="margin:0;"><label>اليوم</label><input type="date" id="fsc-day" value="${esc(day)}"></div>`}
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;">
+  ${f.scaffolds.map(s=>{ const c=f.checks.find(x=>x.scaffold_id===s.id); const okN=c?Object.values(c.items||{}).filter(v=>v&&v.ok).length:0;
+    const st=!c?['لم يبدأ','var(--text-dim)']:(c.status==='done'?['تم ✅','var(--mint)']:['جاري '+okN+'/25','#e0a030']);
+    return `<div class="card" style="margin:0;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><b style="font-size:16px;">${esc(s.name)}</b><span style="font-size:12.5px;font-weight:800;color:${st[1]};">${st[0]}</span></div>
+      ${c&&c.inspector?`<div style="font-size:12px;color:var(--text-dim);margin-top:6px;">القائم بالفحص: ${esc(c.inspector)}</div>`:''}
+      <button class="${c?'ghost-btn':'primary-btn'}" data-fsc-open="${esc(s.id)}" style="margin-top:10px;width:100%;justify-content:center;">${c?(fscCanEdit()?'فتح / تعديل':'عرض'):(fscCanEdit()?'ابدأ الفحص':'لسه متفحصتش')}</button></div>`; }).join('') || '<div class="empty-state">مفيش سقالات متسجلة</div>'}
+  </div>`;
+}
+function renderFscForm(){
+  const f=fscSt(), d=f.draft, s=f.scaffolds.find(x=>x.id===f.open)||{ name:'' }, ro=!fscCanEdit(); const dis=ro?'disabled':'';
+  const rows=FSC_ITEMS.map((t,i)=>{ const n=String(i+1), it=d.items[n]||{};
+    return `<tr><td style="text-align:center;">${n}</td><td style="min-width:190px;">${esc(t)}</td><td style="text-align:center;"><input type="checkbox" data-fsc-ok="${n}" ${it.ok?'checked':''} ${dis} style="width:22px;height:22px;"></td><td><input data-fsc-n="${n}" value="${esc(it.n||'')}" ${dis} placeholder="ملاحظات" style="width:100%;min-width:120px;"></td></tr>`; }).join('');
+  const pre=d.pre_notes.slice(0,5).map((p,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;"><b style="width:18px;">${i+1}</b>
+    <input data-fsc-pre="${i}" value="${esc(p.t||'')}" ${dis} placeholder="ملاحظة قبل النقل والتشغيل" style="flex:1;min-width:160px;">
+    ${p.p?`<img src="${p.p}" data-fvz="1" style="width:54px;height:54px;border-radius:10px;object-fit:cover;cursor:zoom-in;">${ro?'':`<button class="ghost-btn" data-fsc-rmph="${i}">✕</button>`}`:(ro?'':`<label class="ghost-btn" style="cursor:pointer;">📷<input type="file" accept="image/*" capture="environment" data-fsc-ph="${i}" style="display:none;"></label>`)}</div>`).join('');
+  return `<div class="toolbar"><button class="ghost-btn" id="fsc-back">← رجوع للسقالات</button></div>
+  <div class="card" style="margin-bottom:14px;">
+    <h3 style="margin:0 0 4px;font-size:16px;">نموذج نقل وتشغيل سقالة كهربائية — ${esc(s.name)}</h3>
+    <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:12px;">المشروع: نقل وتشغيل السقالات الكهربائية · الموقع: ZED Towers Zayed · التاريخ: ${esc(f.day||S.today)} · ${d.status==='done'?'<b style="color:var(--mint);">تم الاعتماد ✅</b>':'مسودة'}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+      <div class="form-row"><label>القائم بالفحص</label><input id="fsc-insp" value="${esc(d.inspector)}" ${dis}></div>
+      <div class="form-row"><label>المشرف</label><input id="fsc-sup" value="${esc(d.supervisor)}" ${dis}></div>
+    </div>
+    <h4 style="margin:14px 0 8px;font-size:14px;">ملاحظات الفحص قبل النقل والتشغيل <span style="font-weight:400;font-size:12px;color:var(--text-dim);">(الصورة بتتسجل عليها التاريخ والوقت)</span></h4>${pre}
+  </div>
+  <div class="card" style="margin-bottom:14px;"><h4 style="margin:0 0 8px;font-size:14px;">الفحص الهيكلي والميكانيكي</h4>
+    <div class="tbl-wrap" style="box-shadow:none;margin:0;"><table><thead><tr><th>#</th><th>البند</th><th>التحقق</th><th>ملاحظات</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+  <div class="card" style="margin-bottom:14px;">
+    <div class="form-row"><label>ملاحظات إضافية</label><textarea id="fsc-extra" rows="3" ${dis}>${esc(d.extra_notes)}</textarea></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+      <div class="form-row"><label>توقيع المسئول من الشركة (الاسم)</label><input id="fsc-csign" value="${esc(d.company_sign)}" ${dis}></div>
+      <div class="form-row"><label>توقيع المسئول من العميل (الاسم)</label><input id="fsc-clsign" value="${esc(d.client_sign)}" ${dis}></div>
+    </div>
+    ${ro?'':`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><button class="ghost-btn" id="fsc-save">حفظ كمسودة</button><button class="primary-btn" id="fsc-done">إنهاء واعتماد الفحص</button></div>`}
+  </div>`;
+}
+async function fscSave(done){
+  const f=fscSt(), d=f.draft, id=f.open; if(!d||!id) return;
+  if(done){
+    const miss=FSC_ITEMS.filter((t,i)=>!(d.items[String(i+1)]||{}).ok && !((d.items[String(i+1)]||{}).n||'').trim()).length;
+    if(!d.inspector.trim()){ toast('اكتب اسم القائم بالفحص',false); return; }
+    if(miss && !confirm('فيه '+miss+' بند من غير علامة ولا ملاحظة. تكمل وتعتمد؟')) return;
+  }
+  const row={ id:'fsck_'+f.day+'_'+id, date:f.day, scaffold_id:id, inspector:d.inspector.trim(), supervisor:d.supervisor.trim(),
+    pre_notes:d.pre_notes.filter(p=>(p.t&&p.t.trim())||p.p).map(p=>({ t:(p.t||'').trim(), p:p.p||null })), items:d.items, extra_notes:d.extra_notes.trim()||null,
+    company_sign:d.company_sign.trim()||null, client_sign:d.client_sign.trim()||null, status:done?'done':'draft' };
+  const r=await sb.from('facade_scaffold_checks').upsert(row,{ onConflict:'id' });
+  if(r.error){ toast('تعذّر الحفظ: '+r.error.message,false); return; }
+  await loadFSC(); toast(done?'اتحفظ واتعتمد الفحص':'اتحفظت المسودة',true);
+  if(done){ f.open=null; f.draft=null; } render();
+}
+function bindFScaff(){
+  const f=fscSt(); const d=f.draft;
+  const dayEl=document.getElementById('fsc-day'); if(dayEl) dayEl.onchange=async()=>{ f.day=dayEl.value||S.today; await loadFSC(); render(); };
+  document.querySelectorAll('[data-fsc-open]').forEach(b=>b.onclick=()=>fscOpenForm(b.dataset.fscOpen));
+  if(!f.open||!d) return;
+  const bk=document.getElementById('fsc-back'); if(bk) bk.onclick=()=>{ f.open=null; f.draft=null; render(); };
+  const bindV=(id,k)=>{ const el=document.getElementById(id); if(el) el.oninput=()=>{ d[k]=el.value; }; };
+  bindV('fsc-insp','inspector'); bindV('fsc-sup','supervisor'); bindV('fsc-extra','extra_notes'); bindV('fsc-csign','company_sign'); bindV('fsc-clsign','client_sign');
+  document.querySelectorAll('[data-fsc-pre]').forEach(el=>el.oninput=()=>{ d.pre_notes[+el.dataset.fscPre].t=el.value; });
+  document.querySelectorAll('[data-fsc-ok]').forEach(el=>el.onchange=()=>{ const n=el.dataset.fscOk; d.items[n]=Object.assign(d.items[n]||{},{ ok:el.checked }); });
+  document.querySelectorAll('[data-fsc-n]').forEach(el=>el.oninput=()=>{ const n=el.dataset.fscN; d.items[n]=Object.assign(d.items[n]||{},{ n:el.value }); });
+  document.querySelectorAll('[data-fsc-ph]').forEach(el=>el.onchange=async()=>{ const file=el.files&&el.files[0]; if(!file) return; const p=await fscStamp(file); if(!p){ toast('تعذّر قراءة الصورة',false); return; } d.pre_notes[+el.dataset.fscPh].p=p; render(); });
+  document.querySelectorAll('[data-fsc-rmph]').forEach(b=>b.onclick=()=>{ d.pre_notes[+b.dataset.fscRmph].p=null; render(); });
+  const sv=document.getElementById('fsc-save'); if(sv) sv.onclick=()=>fscSave(false);
+  const dn=document.getElementById('fsc-done'); if(dn) dn.onclick=()=>fscSave(true);
+  document.querySelectorAll('[data-fvz]').forEach(im=>im.onclick=()=>fvZoom(im.src));
+}
+
+/* ---- تحقق هوية عمال المقاول (مشرف الواجهات بيصوّرهم جوا شاشته، بيقفل 10 ص) ---- */
+async function loadFVerify(){
+  const f=fscSt(); if(!f.fday) f.fday=S.today;
+  const q=async fn=>{ try{ const r=await fn(); return r.error?null:r.data; }catch(e){ return null; } };
+  const [faces,pres]=await Promise.all([
+    q(()=>sb.from('facade_verify_faces').select('id,kind,thumb,created_at,owner_id').eq('date',f.fday).order('created_at')),
+    q(()=>sb.from('svc_presence').select('id,person_name,shift,workers,created_at,user_id').eq('service','facade').eq('date',f.fday).order('created_at'))
+  ]);
+  f.faces=faces||[]; f.pres=pres||[]; f.fload=true;
+}
+function renderFVerify(){
+  const f=fscSt(); const day=f.fday||S.today; const role=S.profile.role; const canEnrol=(role==='facade_sv'||fscStaff()) && day===S.today;
+  const open=fvEnrolOpen(); const workers=(f.faces||[]).filter(x=>x.kind==='worker');
+  const lastBy={}; (f.pres||[]).forEach(p=>{ lastBy[p.user_id]=p; });
+  const reg=Object.values(lastBy).reduce((a,p)=>a+(+p.workers||0),0);
+  const diff=reg-workers.length;
+  const chip= !f.pres.length ? ['لسه الحضور متسجلش','var(--text-dim)'] : (diff<=0 ? ['الوجوه مطابقة لعدد الحضور ✅','var(--mint)'] : ['الحضور أكبر من الوجوه المصوّرة بـ '+diff+' ⚠️','#e0a030']);
+  return `<div class="card" style="margin-bottom:14px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><div><h3 style="margin:0 0 4px;font-size:15px;">التحقق من هوية عمال الواجهات</h3><div style="font-size:12.5px;color:var(--text-dim);">${role==='facade_sv'?'صوّر كل عمالك قبل الساعة 10 ص':'تصوير مشرف الواجهات لعماله'} · كل وجه بيتسجل مرة واحدة بس</div></div>
+    ${role==='facade_sv'?`<b>${esc(day)}</b>`:`<div class="form-row" style="margin:0;"><label>اليوم</label><input type="date" id="fv-fday" value="${esc(day)}"></div>`}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0;">
+      <div class="card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--text-dim);">وجوه اتصورت</div><b style="font-size:24px;">${workers.length}</b></div>
+      <div class="card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--text-dim);">عدد العمالة في الحضور</div><b style="font-size:24px;">${f.pres.length?reg:'-'}</b></div></div>
+    <div style="font-size:13px;font-weight:800;color:${chip[1]};margin-bottom:10px;">${chip[0]}</div>
+    ${canEnrol?(open?`<button class="primary-btn" id="fvc-enrol">📸 تصوير عمالة</button>`:`<div style="color:#c0392b;font-weight:700;font-size:13px;">🔒 التسجيل اتقفل الساعة 10 ص</div>`):''}
+  </div>
+  <div class="card"><h4 style="margin:0 0 8px;font-size:14px;">الوجوه المسجّلة (${workers.length})</h4>
+    ${workers.length?`<div style="display:flex;flex-wrap:wrap;gap:8px;">${workers.map(w=>`<div style="position:relative;"><img data-fvz="1" src="${w.thumb||''}" style="width:68px;height:68px;border-radius:12px;object-fit:cover;border:2px solid var(--mint);cursor:zoom-in;">${canEnrol&&open?`<button class="ghost-btn" data-fvc-del="${esc(w.id)}" style="position:absolute;top:-6px;left:-6px;padding:0 6px;min-height:0;line-height:20px;">✕</button>`:''}</div>`).join('')}</div>`:'<div class="empty-state">لسه محدش اتصوّر</div>'}</div>`;
+}
+async function fvcEnrol(){
+  if(!fvEnrolOpen()){ toast('تسجيل الوجوه اتقفل الساعة 10 ص',false); return; }
+  const day=S.today; let seed=[];
+  try{ const q=await sb.from('facade_verify_faces').select('emb').eq('date',day).eq('kind','worker'); seed=((q&&q.data)||[]).map(x=>({ e:x.emb })).filter(x=>Array.isArray(x.e)); }catch(e){}
+  const had=(fscSt().faces||[]).some(x=>x.kind==='worker');
+  if(!seed.length && had) toast('تعذّر تحميل الوجوه المسجّلة للمقارنة — اتأكد إن العامل ماتصوّرش قبل كده',false);
+  const r=await fvOpenScanner({ title:'تصوير عمال الواجهات', selfie:false, zoneCheck:false, seed, finishLabel:'تم — رفع الوجوه' });
+  if(!r) return; if(!r.faces.length){ toast('مفيش وجوه اتسجلت',false); return; }
+  const res=await sb.rpc('facade_verify_enrol',{ p_day:day, p_kind:'worker', p_faces:r.faces.map(x=>({ e:x.e, t:x.t })), p_append:true, p_captured:new Date().toISOString() });
+  if(res.error){ toast('تعذّر رفع الوجوه: '+res.error.message,false); return; }
+  await loadFVerify(); render();
+  toast((res.queued||ZW.isOffline())?('اتحفظ '+r.faces.length+' وجه على الموبايل — هيترفعوا أول ما النت يرجع'):('تم رفع '+r.faces.length+' وجه'),true);
+}
+function bindFVerify(){
+  const f=fscSt();
+  const de=document.getElementById('fv-fday'); if(de) de.onchange=async()=>{ f.fday=de.value||S.today; await loadFVerify(); render(); };
+  const en=document.getElementById('fvc-enrol'); if(en) en.onclick=()=>fvcEnrol();
+  document.querySelectorAll('[data-fvz]').forEach(im=>im.onclick=()=>fvZoom(im.src));
+  document.querySelectorAll('[data-fvc-del]').forEach(b=>b.onclick=async()=>{ if(!confirm('تمسح الوجه ده؟')) return; const r=await sb.rpc('facade_verify_delete_face',{ p_id:b.dataset.fvcDel, p_captured:new Date().toISOString() }); if(r.error){ toast('تعذّر المسح: '+r.error.message,false); return; } await loadFVerify(); render(); });
+}
 
 /* ============================= نداء التحقق العشوائي من العمالة (Face verification call) ============================= */
 const FV_TIMER_MIN=20, FV_DEDUP=0.5;
@@ -2765,8 +2912,8 @@ function renderBellDropdown(){
 
 function bindGlobalEvents(){
   paintStatusSelects();
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=async ()=>{ S.drawer=null; S.tasksQr=false; S.tab=b.dataset.tab; if(S.tab==='sideservices') S.modReqsLoaded=false; if(S.tab==='distribution'||S.tab==='today'||S.tab==='home') await refreshAssignments(); if(S.tab==='distribution'){ try{ await loadZoneData(); await loadWorkerCounts(); S._hkAt=Date.now(); S._hkDay=S.today; }catch(e){} } if(S.tab==='attendance') await loadAttendance(); if(S.tab==='cards') await loadCardHolders(); if(S.tab==='verify') await loadVerify(); if(S.tab==='violations') await loadViolations(); if(S.tab==='reports') await loadDailyReports(); if(S.tab==='pest' && S.pestSchedLoaded) await loadPestSched(); if(S.tab==='home' && ['admin','opm'].includes(S.profile.role)) await loadPestHome(); render(); });
-  const mts=document.getElementById('mobile-tab-select'); if(mts) mts.onchange=async e=>{ S.tab=e.target.value; if(S.tab==='verify'){ try{ await loadVerify(); }catch(x){} } render(); };
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=async ()=>{ S.drawer=null; S.tasksQr=false; S.tab=b.dataset.tab; if(S.tab==='sideservices') S.modReqsLoaded=false; if(S.tab==='distribution'||S.tab==='today'||S.tab==='home') await refreshAssignments(); if(S.tab==='distribution'){ try{ await loadZoneData(); await loadWorkerCounts(); S._hkAt=Date.now(); S._hkDay=S.today; }catch(e){} } if(S.tab==='attendance') await loadAttendance(); if(S.tab==='cards') await loadCardHolders(); if(S.tab==='verify') await loadVerify(); if(S.tab==='fscaff'){ const _f=fscSt(); if(!_f.day||(S.profile.role==='facade_sv')) _f.day=S.today; _f.open=null; _f.draft=null; await loadFSC(); } if(S.tab==='fverify'){ const _f=fscSt(); if(!_f.fday||(S.profile.role==='facade_sv')) _f.fday=S.today; await loadFVerify(); } if(S.tab==='violations') await loadViolations(); if(S.tab==='reports') await loadDailyReports(); if(S.tab==='pest' && S.pestSchedLoaded) await loadPestSched(); if(S.tab==='home' && ['admin','opm'].includes(S.profile.role)) await loadPestHome(); render(); });
+  const mts=document.getElementById('mobile-tab-select'); if(mts) mts.onchange=async e=>{ S.tab=e.target.value; if(S.tab==='verify'){ try{ await loadVerify(); }catch(x){} } if(S.tab==='fscaff'){ try{ const _f=fscSt(); if(!_f.day||(S.profile.role==='facade_sv')) _f.day=S.today; _f.open=null; _f.draft=null; await loadFSC(); }catch(x){} } if(S.tab==='fverify'){ try{ const _f=fscSt(); if(!_f.fday||(S.profile.role==='facade_sv')) _f.fday=S.today; await loadFVerify(); }catch(x){} } render(); };
   const lb=document.getElementById('logout-btn'); if(lb) lb.onclick=doSignOut;
   document.querySelectorAll('[data-view-photo]').forEach(b=>b.onclick=(e)=>{
     e.stopPropagation();
@@ -2818,6 +2965,8 @@ function renderTabBodyInner(){
     case 'orders': return renderOrders();
     case 'pest': return renderPest();
     case 'facade': return renderFacade();
+    case 'fscaff': return renderFScaff();
+    case 'fverify': return renderFVerify();
     case 'waste': return renderWaste();
     case 'tasks': return S.profile.role==='hk_manager' ? renderTasksManager() : (S.tasksQr ? renderTasksQrView() : renderTasksAdmin());
     case 'zones': return renderZones();
@@ -2849,6 +2998,8 @@ function bindTabEvents(){
     case 'orders': bindOrders(); break;
     case 'pest': bindPest(); break;
     case 'facade': bindFacade(); break;
+    case 'fscaff': bindFScaff(); break;
+    case 'fverify': bindFVerify(); break;
     case 'waste': bindWaste(); break;
     case 'tasks': if(S.profile.role==='hk_manager') bindTasksManager(); else if(S.tasksQr) bindTasksQrView(); else bindTasksAdmin(); break;
     case 'zones': bindZones(); break;
@@ -4321,7 +4472,7 @@ function renderSvcCheckin(svc){
     <button class="ghost-btn" id="svc-ci-edit">تغيير الشخص / الشفت</button></div>`;
   return `<div class="card" style="margin-bottom:14px;border-color:var(--brand);">
     <h3 style="margin:0 0 8px;font-size:14px;">${ci?'تغيير الحاضر':'سجّل حضورك النهاردة'}</h3>
-    <p style="font-size:12px;color:var(--text-dim);margin:0 0 10px;line-height:1.7;">اكتب اسمك والشفت اللي حضرت فيه — بيظهر للإدارة و OPM، وبيتسجّل مع أي بند بتعلّم عليه.</p>
+    <p style="font-size:12px;color:var(--text-dim);margin:0 0 10px;line-height:1.7;">اكتب اسمك والشفت اللي حضرت فيه — بيظهر للإدارة و OPM، وبيتسجّل مع أي بند بتعلّم عليه.${svc==='facade'?' <b>تسجيل الحضور الصباحي بيقفل الساعة 10 ص.</b>':''}</p>
     <div style="display:grid;grid-template-columns:${svc==='facade'?'2fr 1fr 1fr':'2fr 1fr'};gap:10px;">
       <div class="form-row"><label>الاسم</label><input id="svc-ci-name" value="${esc((ci&&ci.person_name)||S.profile.full_name||'')}"></div>
       <div class="form-row"><label>الشفت</label><select id="svc-ci-shift"><option value="morning" ${ci&&ci.shift==='morning'?'selected':''}>صباحي</option><option value="evening" ${ci&&ci.shift==='evening'?'selected':''}>مسائي</option></select></div>
@@ -4398,6 +4549,7 @@ function bindSvc(svc){
   const cs=document.getElementById('svc-ci-save'); if(cs) cs.onclick=async ()=>{
     const name=(document.getElementById('svc-ci-name').value||'').trim(); const shift=document.getElementById('svc-ci-shift').value;
     if(!name){ toast('اكتب الاسم',false); return; }
+    if(svc==='facade' && S.profile.role==='facade_sv' && shift==='morning' && !fvEnrolOpen()){ toast('تسجيل الحضور الصباحي اتقفل الساعة 10 ص',false); return; }
     cs.disabled=true;
     const row={ id:uid('svp'), date:S.today, service:svc, user_id:S.session.user.id, person_name:name, shift };
     if(svc==='facade'){ const wn=parseInt((document.getElementById('svc-ci-workers')||{}).value,10); if(!(wn>=0)){ toast('اكتب عدد العمالة',false); cs.disabled=false; return; } row.workers=wn; }
