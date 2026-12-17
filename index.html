@@ -1796,6 +1796,7 @@ function renderFVerify(){
       <div class="card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--text-dim);">وجوه اتصورت</div><b style="font-size:24px;">${workers.length}</b></div>
       <div class="card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--text-dim);">عدد العمالة في الحضور</div><b style="font-size:24px;">${f.pres.length?reg:'-'}</b></div></div>
     <div style="font-size:13px;font-weight:800;color:${chip[1]};margin-bottom:10px;">${chip[0]}</div>
+    ${role==='admin'?`<div style="margin-bottom:10px;"><button class="ghost-btn" id="fvc-zone">📍 تحديد زون المشروع</button> <span style="font-size:12px;color:var(--text-dim);">${S.verify.zone?('الزون الحالي: نصف القطر '+S.verify.zone.radius_m+' م'):'الزون لسه متحددش'}</span></div>`:''}
     ${canEnrol?(open?`<button class="primary-btn" id="fvc-enrol">📸 تصوير عمالة</button>`:`<div style="color:#c0392b;font-weight:700;font-size:13px;">🔒 التسجيل اتقفل الساعة 10 ص</div>`):''}
   </div>
   <div class="card"><h4 style="margin:0 0 8px;font-size:14px;">الوجوه المسجّلة (${workers.length})</h4>
@@ -1818,6 +1819,7 @@ function bindFVerify(){
   const f=fscSt();
   const de=document.getElementById('fv-fday'); if(de) de.onchange=async()=>{ f.fday=de.value||S.today; await loadFVerify(); render(); };
   const en=document.getElementById('fvc-enrol'); if(en) en.onclick=()=>fvcEnrol();
+  const zb=document.getElementById('fvc-zone'); if(zb) zb.onclick=()=>fvOpenZone();
   document.querySelectorAll('[data-fvz]').forEach(im=>im.onclick=()=>fvZoom(im.src));
   document.querySelectorAll('[data-fvc-del]').forEach(b=>b.onclick=async()=>{ if(!confirm('تمسح الوجه ده؟')) return; const r=await sb.rpc('facade_verify_delete_face',{ p_id:b.dataset.fvcDel, p_captured:new Date().toISOString() }); if(r.error){ toast('تعذّر المسح: '+r.error.message,false); return; } await loadFVerify(); render(); });
 }
