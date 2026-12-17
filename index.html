@@ -1775,7 +1775,7 @@ function bindFScaff(){
 async function loadFVerify(){
   const f=fscSt(); if(!f.fday) f.fday=S.today;
   const q=async fn=>{ try{ const r=await fn(); return r.error?null:r.data; }catch(e){ return null; } };
-  if(!S.verify.zone){ const z=await q(()=>sb.from('verify_settings').select('*').eq('id','zone').maybeSingle()); if(z) S.verify.zone=z; }
+  if(f.zone===undefined){ const z=await q(()=>sb.from('verify_settings').select('*').eq('id','facade_zone').maybeSingle()); f.zone=z||null; }
   const [faces,pres]=await Promise.all([
     q(()=>sb.from('facade_verify_faces').select('id,kind,thumb,created_at,owner_id').eq('date',f.fday).order('created_at')),
     q(()=>sb.from('svc_presence').select('id,person_name,shift,workers,created_at,user_id').eq('service','facade').eq('date',f.fday).order('created_at'))
@@ -1796,7 +1796,7 @@ function renderFVerify(){
       <div class="card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--text-dim);">وجوه اتصورت</div><b style="font-size:24px;">${workers.length}</b></div>
       <div class="card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--text-dim);">عدد العمالة في الحضور</div><b style="font-size:24px;">${f.pres.length?reg:'-'}</b></div></div>
     <div style="font-size:13px;font-weight:800;color:${chip[1]};margin-bottom:10px;">${chip[0]}</div>
-    ${role==='admin'?`<div style="margin-bottom:10px;"><button class="ghost-btn" id="fvc-zone">📍 تحديد زون المشروع</button> <span style="font-size:12px;color:var(--text-dim);">${S.verify.zone?('الزون الحالي: نصف القطر '+S.verify.zone.radius_m+' م'):'الزون لسه متحددش'}</span></div>`:''}
+    ${role==='admin'?`<div style="margin-bottom:10px;"><button class="ghost-btn" id="fvc-zone">📍 تحديد زون الواجهات</button> <span style="font-size:12px;color:var(--text-dim);">${f.zone?('الزون الحالي: نصف القطر '+f.zone.radius_m+' م'):'الزون لسه متحددش — التصوير مفتوح لحد ما تحدده'}</span></div>`:''}
     ${canEnrol?(open?`<button class="primary-btn" id="fvc-enrol">📸 تصوير عمالة</button>`:`<div style="color:#c0392b;font-weight:700;font-size:13px;">🔒 التسجيل اتقفل الساعة 10 ص</div>`):''}
   </div>
   <div class="card"><h4 style="margin:0 0 8px;font-size:14px;">الوجوه المسجّلة (${workers.length})</h4>
@@ -1808,7 +1808,7 @@ async function fvcEnrol(){
   try{ const q=await sb.from('facade_verify_faces').select('emb').eq('date',day).eq('kind','worker'); seed=((q&&q.data)||[]).map(x=>({ e:x.emb })).filter(x=>Array.isArray(x.e)); }catch(e){}
   const had=(fscSt().faces||[]).some(x=>x.kind==='worker');
   if(!seed.length && had) toast('تعذّر تحميل الوجوه المسجّلة للمقارنة — اتأكد إن العامل ماتصوّرش قبل كده',false);
-  const r=await fvOpenScanner({ title:'تصوير عمال الواجهات (جوا حدود المشروع)', selfie:false, zoneCheck:true, seed, finishLabel:'تم — رفع الوجوه' });
+  const r=await fvOpenScanner({ title:'تصوير عمال الواجهات (جوا حدود المشروع)', selfie:false, zoneCheck:true, zone:(fscSt().zone||null), seed, finishLabel:'تم — رفع الوجوه' });
   if(!r) return; if(!r.faces.length){ toast('مفيش وجوه اتسجلت',false); return; }
   const res=await sb.rpc('facade_verify_enrol',{ p_day:day, p_kind:'worker', p_faces:r.faces.map(x=>({ e:x.e, t:x.t })), p_append:true, p_captured:new Date().toISOString() });
   if(res.error){ toast('تعذّر رفع الوجوه: '+res.error.message,false); return; }
@@ -1819,7 +1819,7 @@ function bindFVerify(){
   const f=fscSt();
   const de=document.getElementById('fv-fday'); if(de) de.onchange=async()=>{ f.fday=de.value||S.today; await loadFVerify(); render(); };
   const en=document.getElementById('fvc-enrol'); if(en) en.onclick=()=>fvcEnrol();
-  const zb=document.getElementById('fvc-zone'); if(zb) zb.onclick=()=>fvOpenZone();
+  const zb=document.getElementById('fvc-zone'); if(zb) zb.onclick=()=>fvOpenZone({ id:'facade_zone', zone:f.zone||null, title:'تحديد زون نظافة الواجهات' });
   document.querySelectorAll('[data-fvz]').forEach(im=>im.onclick=()=>fvZoom(im.src));
   document.querySelectorAll('[data-fvc-del]').forEach(b=>b.onclick=async()=>{ if(!confirm('تمسح الوجه ده؟')) return; const r=await sb.rpc('facade_verify_delete_face',{ p_id:b.dataset.fvcDel, p_captured:new Date().toISOString() }); if(r.error){ toast('تعذّر المسح: '+r.error.message,false); return; } await loadFVerify(); render(); });
 }
@@ -1941,7 +1941,7 @@ async function fvAck(id){ await sb.from('verify_checks').update({ status:'acknow
 
 /* ---- geometry / face helpers ---- */
 function fvDistM(a,b,c,d){ const R=6371000,rad=x=>x*Math.PI/180,dl=rad(c-a),dn=rad(d-b); const h=Math.sin(dl/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
-function fvZoneState(p){ const z=S.verify.zone; if(!z) return { ok:true, unknown:true }; const d=fvDistM(p.coords.latitude,p.coords.longitude,z.lat,z.lng); return { ok:d<=z.radius_m, d }; }
+function fvZoneState(p,zz){ const z=(zz!==undefined)?zz:S.verify.zone; if(!z) return { ok:true, unknown:true }; const d=fvDistM(p.coords.latitude,p.coords.longitude,z.lat,z.lng); return { ok:d<=z.radius_m, d }; }
 function fvDist(a,b){ let s=0; for(let i=0;i<a.length;i++){ const x=a[i]-b[i]; s+=x*x; } return Math.sqrt(s); }
 function fvLight(video){ try{ const c=document.createElement('canvas'); c.width=24; c.height=24; const x=c.getContext('2d'); x.drawImage(video,0,0,24,24); const d=x.getImageData(0,0,24,24).data; let s=0; for(let i=0;i<d.length;i+=4) s+=.299*d[i]+.587*d[i+1]+.114*d[i+2]; return s/(d.length/4); }catch(e){ return 255; } }
 function fvCrop(video,b){ const m=.28,w=b.width*(1+2*m),h=b.height*(1+2*m),x=Math.max(0,b.x-b.width*m),y=Math.max(0,b.y-b.height*m); const c=document.createElement('canvas'); c.width=150; c.height=150; try{ c.getContext('2d').drawImage(video,x,y,Math.min(w,video.videoWidth-x),Math.min(h,video.videoHeight-y),0,0,150,150); }catch(e){} return c.toDataURL('image/jpeg',.55); }
@@ -2018,7 +2018,7 @@ function fvOpenScanner(opt){
     if(opt.zoneCheck){
       const z=$('#fv-zone');
       if(!navigator.geolocation){ z.textContent='الجهاز مش بيدعم تحديد الموقع'; zoneOk=false; }
-      else watchId=navigator.geolocation.watchPosition(p=>{ pos=p; const st=fvZoneState(p); zoneOk=st.ok;
+      else watchId=navigator.geolocation.watchPosition(p=>{ pos=p; const st=fvZoneState(p,opt.zone); zoneOk=st.ok;
         z.textContent=st.unknown? 'لم يتم تحديد حدود المشروع بعد' : (st.ok? `✅ داخل حدود المشروع (${Math.round(st.d)} م من المركز)` : `⛔ خارج حدود المشروع (${Math.round(st.d)} م) — لازم تكون جوا الزون`);
         z.style.background=st.ok?'#0f5132':'#842029'; refresh(); },
         ()=>{ zoneOk=false; z.textContent='تعذّر تحديد موقعك — فعّل الـ GPS وصرّح للموقع'; z.style.background='#842029'; refresh(); },
@@ -2097,10 +2097,11 @@ function fvOpenScanner(opt){
 }
 
 /* ---- zone picker (admin) ---- */
-async function fvOpenZone(){
-  const z=S.verify.zone||{ lat:30.0444, lng:31.2357, radius_m:300 };
+async function fvOpenZone(zo){
+  const zid=(zo&&zo.id)||'zone', zcur=(zo&&zo.id)?zo.zone:S.verify.zone;
+  const z=zcur||{ lat:30.0444, lng:31.2357, radius_m:300 };
   const ov=document.createElement('div'); ov.id='fv-zone-ov'; ov.className='fv-ov'; ov.style.background='var(--paper,#fff)'; ov.style.color='var(--text,#111)';
-  ov.innerHTML=`<div class="fv-head" style="background:#0b1220;color:#fff"><b>تحديد زون المشروع</b><button class="fv-x" id="zv-cancel">✕</button></div>
+  ov.innerHTML=`<div class="fv-head" style="background:#0b1220;color:#fff"><b>${(zo&&zo.title)||'تحديد زون المشروع'}</b><button class="fv-x" id="zv-cancel">✕</button></div>
     <div id="zv-map" style="flex:1;min-height:240px;background:#dde;display:flex;align-items:center;justify-content:center;font-size:13px;">جاري تحميل الخريطة...</div>
     <div style="padding:12px 14px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
       <div class="fgroup"><label>Lat</label><input id="zv-lat" type="number" step="0.00001" value="${z.lat}"></div>
@@ -2119,9 +2120,9 @@ async function fvOpenZone(){
   $('#zv-save').onclick=async()=>{
     const a=parseFloat(lat.value), b=parseFloat(lng.value), r=parseFloat(rad.value);
     if(isNaN(a)||isNaN(b)||!(r>=30)){ toast('اكتب إحداثيات صحيحة ونصف قطر 30 متر أو أكتر',false); return; }
-    const {error}=await sb.from('verify_settings').upsert({ id:'zone', lat:a, lng:b, radius_m:r, updated_by:S.session.user.id, updated_at:new Date().toISOString() },{ onConflict:'id' });
+    const {error}=await sb.from('verify_settings').upsert({ id:zid, lat:a, lng:b, radius_m:r, updated_by:S.session.user.id, updated_at:new Date().toISOString() },{ onConflict:'id' });
     if(error){ toast('تعذّر الحفظ: '+error.message,false); return; }
-    await loadVerify(); ov.remove(); render(); toast('تم حفظ الزون',true);
+    if(zo&&zo.id){ fscSt().zone=undefined; await loadFVerify(); } else await loadVerify(); ov.remove(); render(); toast('تم حفظ الزون',true);
   };
   try{
     if(!window.L){
@@ -2138,7 +2139,7 @@ async function fvOpenZone(){
     sat.addTo(map); L.control.layers({ 'قمر صناعي':sat, 'شوارع (Carto)':carto, 'شوارع (OSM)':osm }).addTo(map);
     marker=L.marker([z.lat,z.lng]).addTo(map); circle=L.circle([z.lat,z.lng],{ radius:z.radius_m, color:'#e8603c', fillOpacity:.15 }).addTo(map);
     map.on('click',e=>{ lat.value=e.latlng.lat.toFixed(6); lng.value=e.latlng.lng.toFixed(6); sync(); });
-    if(!S.verify.zone) navigator.geolocation&&navigator.geolocation.getCurrentPosition(p=>{ lat.value=p.coords.latitude.toFixed(6); lng.value=p.coords.longitude.toFixed(6); sync(); map.setView([p.coords.latitude,p.coords.longitude],17); },()=>{},{ timeout:8000 });
+    if(!zcur) navigator.geolocation&&navigator.geolocation.getCurrentPosition(p=>{ lat.value=p.coords.latitude.toFixed(6); lng.value=p.coords.longitude.toFixed(6); sync(); map.setView([p.coords.latitude,p.coords.longitude],17); },()=>{},{ timeout:8000 });
   }catch(e){ $('#zv-map').textContent='تعذّر تحميل الخريطة — اكتب الإحداثيات يدويًا أو استخدم "موقعي الحالي"'; }
 }
 
