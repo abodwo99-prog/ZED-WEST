@@ -1775,6 +1775,7 @@ function bindFScaff(){
 async function loadFVerify(){
   const f=fscSt(); if(!f.fday) f.fday=S.today;
   const q=async fn=>{ try{ const r=await fn(); return r.error?null:r.data; }catch(e){ return null; } };
+  if(!S.verify.zone){ const z=await q(()=>sb.from('verify_settings').select('*').eq('id','zone').maybeSingle()); if(z) S.verify.zone=z; }
   const [faces,pres]=await Promise.all([
     q(()=>sb.from('facade_verify_faces').select('id,kind,thumb,created_at,owner_id').eq('date',f.fday).order('created_at')),
     q(()=>sb.from('svc_presence').select('id,person_name,shift,workers,created_at,user_id').eq('service','facade').eq('date',f.fday).order('created_at'))
@@ -1806,7 +1807,7 @@ async function fvcEnrol(){
   try{ const q=await sb.from('facade_verify_faces').select('emb').eq('date',day).eq('kind','worker'); seed=((q&&q.data)||[]).map(x=>({ e:x.emb })).filter(x=>Array.isArray(x.e)); }catch(e){}
   const had=(fscSt().faces||[]).some(x=>x.kind==='worker');
   if(!seed.length && had) toast('تعذّر تحميل الوجوه المسجّلة للمقارنة — اتأكد إن العامل ماتصوّرش قبل كده',false);
-  const r=await fvOpenScanner({ title:'تصوير عمال الواجهات', selfie:false, zoneCheck:false, seed, finishLabel:'تم — رفع الوجوه' });
+  const r=await fvOpenScanner({ title:'تصوير عمال الواجهات (جوا حدود المشروع)', selfie:false, zoneCheck:!fvAdm(), seed, finishLabel:'تم — رفع الوجوه' });
   if(!r) return; if(!r.faces.length){ toast('مفيش وجوه اتسجلت',false); return; }
   const res=await sb.rpc('facade_verify_enrol',{ p_day:day, p_kind:'worker', p_faces:r.faces.map(x=>({ e:x.e, t:x.t })), p_append:true, p_captured:new Date().toISOString() });
   if(res.error){ toast('تعذّر رفع الوجوه: '+res.error.message,false); return; }
