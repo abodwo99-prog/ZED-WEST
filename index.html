@@ -9258,7 +9258,7 @@ function setupRealtime(){
       _lastPoll = Date.now();
       loadRoleData().then(render).catch(()=>{});
     };
-    setInterval(()=>{ if(document.visibilityState!=='visible') return; doPoll(); }, 120000);
+    setInterval(()=>{ if(document.visibilityState!=='visible') return; doPoll(); }, 180000);
     document.addEventListener('visibilitychange', ()=>{
       if(document.visibilityState==='visible' && Date.now()-_lastPoll > 20000) doPoll();
     });
@@ -9313,7 +9313,7 @@ function startExtraPoll(){
     if(sig===S._pendSig) return; S._pendSig=sig;
     await loadOrders(); await loadAttEditReqs();
     if(!S.modal && !hasUnsavedInput()) render();
-  }, 120000);
+  }, 180000);
 }
 /* ============================= v5: notifications (mandatory permission + targeted server notifications + web push) ============================= */
 // المفتاح العام لـ Web Push (VAPID). لو فاضي: الإشعارات بتشتغل والتطبيق مفتوح بس.
@@ -9405,7 +9405,7 @@ async function notifProbe(){
     if(sig===S._ntfProbe) return; S._ntfProbe=sig; await loadNotifications(false);
   }catch(e){}
 }
-function startNotifPoll(){ if(notifPollStarted) return; notifPollStarted=true; setInterval(notifProbe,90000); }
+function startNotifPoll(){ if(notifPollStarted) return; notifPollStarted=true; setInterval(notifProbe,180000); }
 let distPollStarted=false;
 function startDistPoll(){
   if(distPollStarted) return; distPollStarted=true;
@@ -9419,7 +9419,7 @@ function startDistPoll(){
     if(['supervisor','hk_senior_supervisor'].includes(S.profile.role)){ try{ await refreshTodayTasks(); }catch(e){} }
     if(S.profile.role==='supervisor'){ try{ await loadDeliveries(); await loadOrders(); await loadSideSvc(); }catch(e){} }
     if(!S.modal && !hasUnsavedInput()) render();
-  },90000);
+  },150000);
 }
 if('serviceWorker' in navigator){
   navigator.serviceWorker.addEventListener('message', e=>{
