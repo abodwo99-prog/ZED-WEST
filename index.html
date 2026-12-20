@@ -1779,7 +1779,6 @@ function renderTodo(){
       <span style="width:1px;height:20px;background:var(--line);"></span>
       ${pill('mine','مهامي',f.scope,'data-td-scope')}
       ${todoCanAssign()?pill('given','أسندتها',f.scope,'data-td-scope'):''}
-      ${admin?pill('all','الكل',f.scope,'data-td-scope'):''}
       <input id="td-q" placeholder="بحث..." value="${esc(f.q)}" style="flex:1;min-width:120px;max-width:220px;margin-inline-start:auto;">
     </div></div>
   ${groups.every(g=>!g[2].length)?`<div class="card" style="text-align:center;color:var(--text-dim);padding:34px 14px;">${f.view==='done'?'لسه مفيش مهام منتهية':'مفيش مهام هنا — دوس "＋ مهمة جديدة" لتبدأ'}</div>`:
