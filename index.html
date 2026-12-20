@@ -706,6 +706,10 @@ html[data-theme="light"]{--bar:#5b7db5;--bar-2:#6f8fc6;--on-bar:#ffffff;--bar-gl
 .td-sh-foot{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;}
 .td-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;} @media(max-width:480px){.td-two{grid-template-columns:1fr;}}
 .td-cl{display:flex;gap:8px;align-items:center;margin-bottom:6px;} .td-cl input[type=checkbox]{width:20px;height:20px;flex:none;} .td-cl input:not([type=checkbox]){flex:1;}
+
+.td-ppl{display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto;}
+.td-pp{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;cursor:pointer;}
+.td-pp input{width:15px;height:15px;} .td-pp.on{background:var(--mint);border-color:var(--mint);color:#fff;}
 </style>
 </head>
 <body>
@@ -1807,6 +1811,7 @@ function todoOpenForm(id){
   const f=todoSt(), me=S.session.user.id, ex=id?f.items.find(x=>x.id===id):null;
   const canFull=!ex||ex.created_by===me||S.profile.role==='admin';
   const d=ex?JSON.parse(JSON.stringify(ex)):{ title:'', notes:'', priority:'normal', due_at:null, remind_at:null, repeat:'none', assigned_to:me, checklist:[], photo:null };
+  if(!ex) d.assignees=[me];
   const ov=document.createElement('div'); ov.id='td-ov'; ov.className='td-ov';
   const people=todoCanAssign()?f.people:f.people.filter(p=>p.id===me);
   const dis=canFull?'':'disabled';
@@ -1820,7 +1825,8 @@ function todoOpenForm(id){
       <div class="fgroup"><label>التذكير</label><select id="td-rem" ${dis}><option value="">بدون تذكير</option><option value="0">وقت الاستحقاق</option><option value="15">قبله بـ 15 دقيقة</option><option value="60">قبله بساعة</option><option value="1440">قبله بيوم</option><option value="custom">وقت مخصص</option></select></div></div>
       <div class="fgroup" id="td-rem-c" style="display:none;"><label>وقت التذكير</label><input type="datetime-local" id="td-remat" value="${todoLocal(d.remind_at)}" ${dis}></div>
       <div class="td-two"><div class="fgroup"><label>التكرار</label><select id="td-rep" ${dis}>${Object.entries(TODO_REP).map(([k,v])=>`<option value="${k}" ${d.repeat===k?'selected':''}>${v}</option>`).join('')}</select></div>
-      ${people.length>1?`<div class="fgroup"><label>إسناد إلى</label><select id="td-asg" ${dis}>${people.map(p=>`<option value="${p.id}" ${d.assigned_to===p.id?'selected':''}>${esc(p.full_name)}${p.id===me?' (أنا)':''}</option>`).join('')}</select></div>`:''}</div>
+      ${(!ex&&people.length>1)?`<div class="fgroup" style="grid-column:1/-1;"><label>إسناد إلى (تقدر تختار أكتر من شخص — كل واحد بياخد مهمته ويقفلها لنفسه)</label><div class="td-ppl">${people.map(p=>`<label class="td-pp ${d.assignees.includes(p.id)?'on':''}"><input type="checkbox" data-td-asgm="${p.id}" ${d.assignees.includes(p.id)?'checked':''}>${esc(p.full_name)}${p.id===me?' (أنا)':''}</label>`).join('')}</div></div>`:''}
+      ${(ex&&people.length>1)?`<div class="fgroup"><label>إسناد إلى</label><select id="td-asg" ${dis}>${people.map(p=>`<option value="${p.id}" ${d.assigned_to===p.id?'selected':''}>${esc(p.full_name)}${p.id===me?' (أنا)':''}</option>`).join('')}</select></div>`:''}</div>
       <div class="fgroup"><label>قايمة فرعية</label>
         ${(d.checklist||[]).map((c,i)=>`<div class="td-cl"><input type="checkbox" data-td-cl="${i}" ${c.d?'checked':''}><input data-td-clt="${i}" value="${esc(c.t)}" ${dis}>${canFull?`<button type="button" class="ghost-btn" data-td-cld="${i}">✕</button>`:''}</div>`).join('')}
         <div class="td-cl"><input id="td-cl-new" placeholder="＋ أضف خطوة" ${dis}><button type="button" class="ghost-btn" id="td-cl-add" ${dis}>إضافة</button></div></div>
@@ -1832,7 +1838,7 @@ function todoOpenForm(id){
     bind();
   };
   const grab=()=>{ const g=i=>document.getElementById(i);
-    if(canFull){ d.title=g('td-title').value; d.notes=g('td-notes').value; const du=g('td-due').value; d.due_at=du?new Date(du).toISOString():null; d.repeat=g('td-rep').value; if(g('td-asg')) d.assigned_to=g('td-asg').value;
+    if(canFull){ d.title=g('td-title').value; d.notes=g('td-notes').value; const du=g('td-due').value; d.due_at=du?new Date(du).toISOString():null; d.repeat=g('td-rep').value; if(g('td-asg')) d.assigned_to=g('td-asg').value; if(!ex&&ov.querySelector('[data-td-asgm]')) d.assignees=[...ov.querySelectorAll('[data-td-asgm]:checked')].map(x=>x.dataset.tdAsgm);
       d.checklist=(d.checklist||[]).map((c,i)=>({ t:(document.querySelector('[data-td-clt="'+i+'"]')||{value:c.t}).value, d:c.d }));
       const rv=g('td-rem').value; if(rv==='custom'){ const r=g('td-remat').value; d.remind_at=r?new Date(r).toISOString():null; } else if(rv!==''&&d.due_at){ d.remind_at=new Date(new Date(d.due_at).getTime()-Number(rv)*60000).toISOString(); } else if(rv===''){ d.remind_at=null; }
     } };
@@ -1840,6 +1846,7 @@ function todoOpenForm(id){
     // reminder select initial state
     const rs=g('td-rem'); if(rs){ if(d.remind_at){ let sel='custom'; if(d.due_at){ const diff=Math.round((new Date(d.due_at)-new Date(d.remind_at))/60000); if([0,15,60,1440].includes(diff)) sel=String(diff); } rs.value=sel; } g('td-rem-c').style.display=rs.value==='custom'?'':'none'; rs.onchange=()=>{ g('td-rem-c').style.display=rs.value==='custom'?'':'none'; }; }
     g('td-x').onclick=()=>ov.remove();
+    ov.querySelectorAll('[data-td-asgm]').forEach(c=>c.onchange=()=>{ c.parentElement.classList.toggle('on',c.checked); });
     ov.querySelectorAll('[data-td-pri]').forEach(b=>b.onclick=()=>{ grab(); d.priority=b.dataset.tdPri; draw(); });
     ov.querySelectorAll('[data-td-cl]').forEach(c=>c.onchange=()=>{ d.checklist[+c.dataset.tdCl].d=c.checked; });
     ov.querySelectorAll('[data-td-cld]').forEach(b=>b.onclick=()=>{ grab(); d.checklist.splice(+b.dataset.tdCld,1); draw(); });
@@ -1852,7 +1859,7 @@ function todoOpenForm(id){
       const row={ title:d.title.trim(), notes:d.notes||null, priority:d.priority, due_at:d.due_at, remind_at:d.remind_at, repeat:d.repeat, assigned_to:d.assigned_to||me, checklist:d.checklist||[], photo:d.photo||null };
       let ok;
       if(ex){ const patch=canFull?row:{ checklist:row.checklist, photo:row.photo }; const {error}=await sb.from('todo_items').update(patch).eq('id',ex.id); ok=!error; if(error) toast('تعذّر الحفظ: '+error.message,false); }
-      else { const {error}=await sb.from('todo_items').insert(Object.assign({ created_by:me },row)); ok=!error; if(error) toast('تعذّر الحفظ: '+error.message,false); }
+      else { const who=(d.assignees&&d.assignees.length)?d.assignees:[me]; const rows=who.map(a=>Object.assign({ created_by:me },row,{ assigned_to:a })); const {error}=await sb.from('todo_items').insert(rows); ok=!error; if(error) toast('تعذّر الحفظ: '+error.message,false); else if(who.length>1) toast('اتسندت لـ '+who.length+' أشخاص',true); }
       if(ok){ ov.remove(); toast('تم الحفظ',true); await loadTodos(); render(); } };
     if(g('td-del')) g('td-del').onclick=async()=>{ if(!confirm('تمسح المهمة دي؟')) return; const {error}=await sb.from('todo_items').delete().eq('id',ex.id); if(error){ toast('تعذّر الحذف: '+error.message,false); return; } ov.remove(); await loadTodos(); render(); };
   };
