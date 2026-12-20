@@ -678,6 +678,34 @@ html[data-theme="light"]{--bar:#5b7db5;--bar-2:#6f8fc6;--on-bar:#ffffff;--bar-gl
 .sec-sheet button{display:flex;align-items:center;gap:12px;padding:13px 14px;border:none;background:none;border-radius:13px;font-weight:800;font-size:14px;color:var(--text);text-align:right;}
 .sec-sheet button.active{background:var(--mint-light);color:var(--mint);}
 .bottom-nav button{min-width:0;}
+
+/* ---- TODO ---- */
+.td-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.td-stat{border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center;background:var(--paper);}
+.td-stat b{display:block;font-size:22px;line-height:1.1;}
+.td-stat span{font-size:11.5px;color:var(--text-dim);font-weight:700;}
+.td-stat.late b{color:#e5484d;} .td-stat.today b{color:#e0a030;}
+.td-group{margin-bottom:14px;}
+.td-gh{font-size:13px;font-weight:900;margin:4px 4px 8px;display:flex;align-items:center;gap:8px;}
+.td-gh span{font-size:11px;background:var(--line);border-radius:999px;padding:1px 8px;}
+.td-gh.late{color:#e5484d;} .td-gh.today{color:#e0a030;}
+.td-card{display:flex;gap:12px;align-items:flex-start;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer;box-shadow:var(--shadow);transition:.15s;}
+.td-card:hover{transform:translateY(-1px);}
+.td-card.done{opacity:.62;} .td-card.done .td-title{text-decoration:line-through;}
+.td-check{width:26px;height:26px;flex:none;border-radius:50%;border:2px solid var(--line);background:transparent;color:#fff;font-weight:900;font-size:14px;line-height:1;margin-top:1px;cursor:pointer;}
+.td-check:hover{border-color:var(--mint);} .td-check.on{background:var(--mint);border-color:var(--mint);}
+.td-title{font-weight:800;font-size:14.5px;margin-bottom:6px;word-break:break-word;}
+.td-meta{display:flex;gap:6px;flex-wrap:wrap;}
+.td-chip{font-size:11.5px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--text-dim);}
+.td-bar{height:5px;border-radius:99px;background:var(--line);margin-top:9px;overflow:hidden;} .td-bar i{display:block;height:100%;background:var(--mint);border-radius:99px;}
+.td-ov{position:fixed;inset:0;z-index:8000;background:rgba(5,10,20,.55);display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(3px);}
+.td-sheet{background:var(--paper);color:var(--text);width:min(560px,100%);max-height:92vh;display:flex;flex-direction:column;border-radius:20px 20px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.35);}
+@media(min-width:700px){.td-ov{align-items:center;} .td-sheet{border-radius:20px;}}
+.td-sh-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);font-size:15px;}
+.td-sh-body{padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:12px;}
+.td-sh-foot{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;}
+.td-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;} @media(max-width:480px){.td-two{grid-template-columns:1fr;}}
+.td-cl{display:flex;gap:8px;align-items:center;margin-bottom:6px;} .td-cl input[type=checkbox]{width:20px;height:20px;flex:none;} .td-cl input:not([type=checkbox]){flex:1;}
 </style>
 </head>
 <body>
@@ -1497,7 +1525,7 @@ function renderGreeting(){
   const nm = myName();
   return `<div class="card" style="padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span style="font-weight:900;font-size:14.5px;">${greet} يا ${esc(nm)} 👋</span><span style="font-size:12px;color:var(--text-dim);">${esc(fmtDate(S.today))}</span></div>`;
 }
-const TAB_SUB={home:'نظرة لحظية على الطلبات والعمالة والمهمات اليومية',orders:'متابعة أوردرات الخدمة المدفوعة من الطلب لحد التنفيذ',deliveries:'وحدات التسليم المجدولة ومتابعة تنفيذها',pest:'طلبات وجداول مكافحة الحشرات',facade:'أعمال وأوردرات نظافة الواجهات',fscaff:'فحص السقالات الكهربائية يومياً مع المقاول',fverify:'تصوير عمال المقاول والتحقق من هويتهم',waste:'أعمال رفع المخلفات ومتابعتها',attendance:'حضور الورديات والعجز والخصومات',verify:'التحقق من هوية العمالة والمشرفين',distribution:'التوزيع اليومي واعتماد المهمات',violations:'تسجيل ومتابعة مخالفات العملاء',complaints:'الشكاوى المسجلة وحالتها',suppliers:'الموردون والميزانيات والفواتير'};
+const TAB_SUB={todo:'مهامك الشخصية وما أسندته لغيرك — بتذكيرات وإشعارات',home:'نظرة لحظية على الطلبات والعمالة والمهمات اليومية',orders:'متابعة أوردرات الخدمة المدفوعة من الطلب لحد التنفيذ',deliveries:'وحدات التسليم المجدولة ومتابعة تنفيذها',pest:'طلبات وجداول مكافحة الحشرات',facade:'أعمال وأوردرات نظافة الواجهات',fscaff:'فحص السقالات الكهربائية يومياً مع المقاول',fverify:'تصوير عمال المقاول والتحقق من هويتهم',waste:'أعمال رفع المخلفات ومتابعتها',attendance:'حضور الورديات والعجز والخصومات',verify:'التحقق من هوية العمالة والمشرفين',distribution:'التوزيع اليومي واعتماد المهمات',violations:'تسجيل ومتابعة مخالفات العملاء',complaints:'الشكاوى المسجلة وحالتها',suppliers:'الموردون والميزانيات والفواتير'};
 function renderPageHead(tabs){
   const t=(tabs||[]).find(x=>x[0]===S.tab); if(!t) return '';
   const sub=TAB_SUB[S.tab];
@@ -1610,7 +1638,7 @@ async function loadZoneData(){
 async function loadWorkerCounts(){ const r=await dbSelectQuiet('hk_worker_counts',{date:S.today}); if(r) S.workerCounts=r; }
 async function loadLabor(){ const r=await dbSelectQuiet('hk_labor_distribution',{date:S.today}); if(r) S.laborDist=r; }
 
-const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', rfp:'list', adminpanel:'users', vault:'lock', opmlog:'users', fscaff:'list', fverify:'faceScan' };
+const TAB_ICON = { home:'home', deliveries:'keyhand', sideservices:'deskwork', verify:'faceScan', logs:'list', orders:'dollar', pest:'bug', facade:'building', waste:'trash2', tasks:'list', emergency:'alert', qrsheet:'printer', attendance:'idcard', cards:'idcard', violations:'alert', distribution:'users', complaints:'idcard', suppliers:'building', users:'users', reports:'chart', today:'list', myname:'idcard', zones:'pin2', urgent:'alert', rfp:'list', adminpanel:'users', vault:'lock', opmlog:'users', fscaff:'list', fverify:'faceScan', todo:'check' };
 
 /* ===== Admin Panel (admin / OPM): sub-screens grouped under one tab ===== */
 const AP_SUBS=[['reports','التقارير'],['tasks','المهمات المجدولة'],['users','المستخدمون'],['logs','سجل النشاط'],['myname','بياناتي']];
@@ -1640,7 +1668,7 @@ function navGroups(tabs){
   const inSec=id=>NAV_SECS.find(x=>x.tabs.includes(id));
   const spans=new Set(); tabs.forEach(t=>{ const x=inSec(t[0]); if(x) spans.add(x.k); });
   if(spans.size<2) return null;   // دور بقسم واحد بس: القايمة زي ما هي
-  const top=tabs.filter(t=>!inSec(t[0])&&t[0]==='home'), rest=tabs.filter(t=>!inSec(t[0])&&t[0]!=='home');
+  const top=tabs.filter(t=>!inSec(t[0])&&(t[0]==='home'||t[0]==='todo')), rest=tabs.filter(t=>!inSec(t[0])&&t[0]!=='home'&&t[0]!=='todo');
   const secs=NAV_SECS.map(x=>Object.assign({},x,{ children:x.tabs.map(id=>tabs.find(t=>t[0]===id)).filter(Boolean) })).filter(x=>x.children.length);
   return { top, secs, rest };
 }
@@ -1657,6 +1685,10 @@ function navDrawerHtml(tabs){
   return g.top.map(navTabBtn(20,false)).join('') + g.secs.map(sec=>`<div class="nav-h" data-no-i18n>${esc(sec.label)}</div>${sec.children.map(navTabBtn(20,true)).join('')}`).join('') + g.rest.map(navTabBtn(20,false)).join('');
 }
 function tabsForRole(role){
+  const base=tabsForRoleBase(role); if(!base.length) return base;
+  const i=base.findIndex(t=>t[0]==='home'); const at=i>=0?i+1:1; const out=base.slice(); out.splice(at,0,['todo','المهام']); return out;
+}
+function tabsForRoleBase(role){
   const adminTabs = [['home','الرئيسية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['facade','نظافة الواجهات'],['fscaff','سقالات الواجهات'],['fverify','تحقق عمال الواجهات'],['waste','رفع المخلفات'],['sideservices','الخدمات الجانبية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['attendance','الحضور'],['violations','مخالفات العملاء'],['zones','الزونات'],['complaints','الشكاوى'],['suppliers','ملف الموردين'],['opmlog','مشرفو OPM'],['rfp','RFPs'],['adminpanel','Admin Panel']];
   if(role==='admin') return adminTabs;
   if(role==='opm') return adminTabs; // نفس صلاحيات الإدارة بالظبط
@@ -1673,6 +1705,160 @@ function tabsForRole(role){
 }
 
 /* ============================= RENDER ROOT ============================= */
+
+/* ============================= TODO: قايمة المهام ============================= */
+const TODO_PRI={ urgent:['عاجل','#e5484d'], normal:['عادي','#3b82f6'], low:['منخفض','#8a94a6'] };
+const TODO_REP={ none:'بدون تكرار', daily:'يوميًا', weekly:'أسبوعيًا', monthly:'شهريًا' };
+function todoSt(){ if(!S.todo) S.todo={ items:[], people:[], loaded:false, scope:'mine', view:'open', q:'' }; return S.todo; }
+function todoCanAssign(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'; }
+function todoMs(x){ return x?new Date(x).getTime():null; }
+function todoBucket(t){
+  if(t.status==='done') return 'done';
+  const d=todoMs(t.due_at); if(d===null) return 'nodue';
+  const now=Date.now(); if(d<now) return 'late';
+  const eod=new Date(); eod.setHours(23,59,59,999); return d<=eod.getTime()?'today':'soon';
+}
+function todoFmt(x){ if(!x) return ''; const d=new Date(x); const p=n=>String(n).padStart(2,'0'); return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes()); }
+function todoLocal(x){ if(!x) return ''; const d=new Date(x); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()); }
+function todoName(id){ const f=todoSt(); const p=f.people.find(x=>x.id===id); return p?p.full_name:(id===(S.session&&S.session.user.id)?'أنا':'مستخدم'); }
+function todoBadgeCount(){ const me=S.session&&S.session.user.id; const f=todoSt(); return f.items.filter(t=>t.status==='open'&&t.assigned_to===me&&['late','today'].includes(todoBucket(t))).length; }
+async function loadTodos(){
+  const f=todoSt();
+  try{
+    const r=await sb.from('todo_items').select('*').order('due_at',{ascending:true,nullsFirst:false}).limit(400);
+    if(!r.error) f.items=r.data||[];
+    if(!f.people.length){ const p=await sb.rpc('todo_assignees'); if(!p.error) f.people=p.data||[]; }
+  }catch(e){ console.warn('todo',e); }
+  f.loaded=true;
+}
+function todoCard(t){
+  const me=S.session.user.id, b=todoBucket(t), pri=TODO_PRI[t.priority]||TODO_PRI.normal;
+  const cl=Array.isArray(t.checklist)?t.checklist:[]; const cd=cl.filter(x=>x.d).length;
+  const col=b==='late'?'#e5484d':b==='today'?'#e0a030':'var(--text-dim)';
+  const who=t.assigned_to!==me?`<span class="td-chip">👤 ${esc(todoName(t.assigned_to))}</span>`:(t.created_by!==me?`<span class="td-chip">من ${esc(todoName(t.created_by))}</span>`:'');
+  return `<div class="td-card ${t.status==='done'?'done':''}" style="border-inline-start:4px solid ${pri[1]};" data-td-open="${t.id}">
+    <button class="td-check ${t.status==='done'?'on':''}" data-td-toggle="${t.id}" aria-label="تم">${t.status==='done'?'✓':''}</button>
+    <div style="flex:1;min-width:0;">
+      <div class="td-title">${esc(t.title)}</div>
+      <div class="td-meta">
+        <span class="td-chip" style="color:${pri[1]};border-color:${pri[1]}55;">${pri[0]}</span>
+        ${t.due_at?`<span class="td-chip" style="color:${col};border-color:${col}55;">⏰ ${todoFmt(t.due_at)}</span>`:''}
+        ${t.remind_at&&t.status==='open'?`<span class="td-chip">🔔 ${todoFmt(t.remind_at)}</span>`:''}
+        ${t.repeat&&t.repeat!=='none'?`<span class="td-chip">🔁 ${TODO_REP[t.repeat]}</span>`:''}
+        ${who}
+        ${cl.length?`<span class="td-chip">☑ ${cd}/${cl.length}</span>`:''}
+        ${t.photo?`<span class="td-chip">📷</span>`:''}
+      </div>
+      ${cl.length?`<div class="td-bar"><i style="width:${Math.round(cd/cl.length*100)}%"></i></div>`:''}
+    </div></div>`;
+}
+function renderTodo(){
+  const f=todoSt(), me=S.session.user.id, admin=S.profile.role==='admin';
+  let list=f.items.filter(t=>f.view==='done'?t.status==='done':t.status==='open');
+  if(f.scope==='mine') list=list.filter(t=>t.assigned_to===me);
+  else if(f.scope==='given') list=list.filter(t=>t.created_by===me&&t.assigned_to!==me);
+  if(f.q) list=list.filter(t=>(t.title+' '+(t.notes||'')).toLowerCase().includes(f.q.toLowerCase()));
+  const open=f.items.filter(t=>t.status==='open'&&(f.scope==='all'||t.assigned_to===me||(f.scope==='given'&&t.created_by===me)));
+  const cnt=k=>open.filter(t=>todoBucket(t)===k).length;
+  const groups=f.view==='done'?[['done','المنتهية',list.slice().sort((a,b)=>(b.done_at||'').localeCompare(a.done_at||''))]]
+    :[['late','متأخرة',list.filter(t=>todoBucket(t)==='late')],['today','النهارده',list.filter(t=>todoBucket(t)==='today')],['soon','قادمة',list.filter(t=>todoBucket(t)==='soon')],['nodue','بدون موعد',list.filter(t=>todoBucket(t)==='nodue')]];
+  const pill=(k,l,cur,attr)=>`<button class="pill ${cur===k?'active':''}" ${attr}="${k}">${l}</button>`;
+  return `<div class="card" style="margin-bottom:14px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+      <div style="font-size:12.5px;color:var(--text-dim);">${todoCanAssign()?'تقدر تسند مهمة لأي مستخدم وهيوصله إشعار':'مهامك الشخصية وتذكيراتها'}</div>
+      <button class="primary-btn" id="td-new">＋ مهمة جديدة</button>
+    </div>
+    <div class="td-stats">
+      <div class="td-stat late"><b>${cnt('late')}</b><span>متأخرة</span></div>
+      <div class="td-stat today"><b>${cnt('today')}</b><span>النهارده</span></div>
+      <div class="td-stat"><b>${cnt('soon')}</b><span>قادمة</span></div>
+      <div class="td-stat"><b>${cnt('nodue')}</b><span>بدون موعد</span></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;">
+      ${pill('open','المفتوحة',f.view,'data-td-view')}${pill('done','المنتهية',f.view,'data-td-view')}
+      <span style="width:1px;height:20px;background:var(--line);"></span>
+      ${pill('mine','مهامي',f.scope,'data-td-scope')}
+      ${todoCanAssign()?pill('given','أسندتها',f.scope,'data-td-scope'):''}
+      ${admin?pill('all','الكل',f.scope,'data-td-scope'):''}
+      <input id="td-q" placeholder="بحث..." value="${esc(f.q)}" style="flex:1;min-width:120px;max-width:220px;margin-inline-start:auto;">
+    </div></div>
+  ${groups.every(g=>!g[2].length)?`<div class="card" style="text-align:center;color:var(--text-dim);padding:34px 14px;">${f.view==='done'?'لسه مفيش مهام منتهية':'مفيش مهام هنا — دوس "＋ مهمة جديدة" لتبدأ'}</div>`:
+  groups.filter(g=>g[2].length).map(([k,l,arr])=>`<div class="td-group"><div class="td-gh ${k}">${l} <span>${arr.length}</span></div>${arr.map(todoCard).join('')}</div>`).join('')}`;
+}
+async function todoSet(id,patch){
+  const t=todoSt().items.find(x=>x.id===id); if(!t) return false;
+  const {error}=await sb.from('todo_items').update(patch).eq('id',id);
+  if(error){ toast('تعذّر الحفظ: '+error.message,false); return false; }
+  Object.assign(t,patch); return true;
+}
+function bindTodo(){
+  const f=todoSt();
+  const nb=document.getElementById('td-new'); if(nb) nb.onclick=()=>todoOpenForm(null);
+  document.querySelectorAll('[data-td-view]').forEach(b=>b.onclick=()=>{ f.view=b.dataset.tdView; render(); });
+  document.querySelectorAll('[data-td-scope]').forEach(b=>b.onclick=()=>{ f.scope=b.dataset.tdScope; render(); });
+  const q=document.getElementById('td-q'); if(q) q.oninput=()=>{ f.q=q.value; clearTimeout(window.__tdq); window.__tdq=setTimeout(()=>{ render(); const e=document.getElementById('td-q'); if(e){ e.focus(); e.setSelectionRange(e.value.length,e.value.length); } },250); };
+  document.querySelectorAll('[data-td-toggle]').forEach(b=>b.onclick=async e=>{
+    e.stopPropagation(); const id=b.dataset.tdToggle; const t=f.items.find(x=>x.id===id); if(!t) return;
+    const done=t.status!=='done';
+    if(await todoSet(id,{ status:done?'done':'open' })){ if(done){ t.done_at=new Date().toISOString(); toast('تم إنجاز المهمة ✅',true); } await loadTodos(); render(); }
+  });
+  document.querySelectorAll('[data-td-open]').forEach(c=>c.onclick=()=>todoOpenForm(c.dataset.tdOpen));
+}
+function todoOpenForm(id){
+  const f=todoSt(), me=S.session.user.id, ex=id?f.items.find(x=>x.id===id):null;
+  const canFull=!ex||ex.created_by===me||S.profile.role==='admin';
+  const d=ex?JSON.parse(JSON.stringify(ex)):{ title:'', notes:'', priority:'normal', due_at:null, remind_at:null, repeat:'none', assigned_to:me, checklist:[], photo:null };
+  const ov=document.createElement('div'); ov.id='td-ov'; ov.className='td-ov';
+  const people=todoCanAssign()?f.people:f.people.filter(p=>p.id===me);
+  const dis=canFull?'':'disabled';
+  const draw=()=>{
+    ov.innerHTML=`<div class="td-sheet"><div class="td-sh-head"><b>${ex?'تفاصيل المهمة':'مهمة جديدة'}</b><button class="fv-x" id="td-x" style="background:var(--line);">✕</button></div>
+    <div class="td-sh-body">
+      <div class="fgroup"><label>العنوان</label><input id="td-title" value="${esc(d.title)}" ${dis} placeholder="اكتب المهمة..."></div>
+      <div class="fgroup"><label>ملاحظات</label><textarea id="td-notes" rows="2" ${dis}>${esc(d.notes||'')}</textarea></div>
+      <div class="fgroup"><label>الأولوية</label><div style="display:flex;gap:8px;">${Object.entries(TODO_PRI).map(([k,v])=>`<button type="button" class="pill ${d.priority===k?'active':''}" data-td-pri="${k}" ${dis} style="${d.priority===k?'background:'+v[1]+';border-color:'+v[1]+';':''}">${v[0]}</button>`).join('')}</div></div>
+      <div class="td-two"><div class="fgroup"><label>معاد الاستحقاق</label><input type="datetime-local" id="td-due" value="${todoLocal(d.due_at)}" ${dis}></div>
+      <div class="fgroup"><label>التذكير</label><select id="td-rem" ${dis}><option value="">بدون تذكير</option><option value="0">وقت الاستحقاق</option><option value="15">قبله بـ 15 دقيقة</option><option value="60">قبله بساعة</option><option value="1440">قبله بيوم</option><option value="custom">وقت مخصص</option></select></div></div>
+      <div class="fgroup" id="td-rem-c" style="display:none;"><label>وقت التذكير</label><input type="datetime-local" id="td-remat" value="${todoLocal(d.remind_at)}" ${dis}></div>
+      <div class="td-two"><div class="fgroup"><label>التكرار</label><select id="td-rep" ${dis}>${Object.entries(TODO_REP).map(([k,v])=>`<option value="${k}" ${d.repeat===k?'selected':''}>${v}</option>`).join('')}</select></div>
+      ${people.length>1?`<div class="fgroup"><label>إسناد إلى</label><select id="td-asg" ${dis}>${people.map(p=>`<option value="${p.id}" ${d.assigned_to===p.id?'selected':''}>${esc(p.full_name)}${p.id===me?' (أنا)':''}</option>`).join('')}</select></div>`:''}</div>
+      <div class="fgroup"><label>قايمة فرعية</label>
+        ${(d.checklist||[]).map((c,i)=>`<div class="td-cl"><input type="checkbox" data-td-cl="${i}" ${c.d?'checked':''}><input data-td-clt="${i}" value="${esc(c.t)}" ${dis}>${canFull?`<button type="button" class="ghost-btn" data-td-cld="${i}">✕</button>`:''}</div>`).join('')}
+        <div class="td-cl"><input id="td-cl-new" placeholder="＋ أضف خطوة" ${dis}><button type="button" class="ghost-btn" id="td-cl-add" ${dis}>إضافة</button></div></div>
+      <div class="fgroup"><label>صورة مرفقة</label>
+        ${d.photo?`<div style="display:flex;gap:10px;align-items:center;"><img src="${d.photo}" data-fvz="1" style="width:84px;height:84px;object-fit:cover;border-radius:12px;cursor:zoom-in;"><button type="button" class="ghost-btn" id="td-ph-rm">حذف الصورة</button></div>`:`<label class="ghost-btn" style="display:inline-flex;width:fit-content;">📷 إضافة صورة<input type="file" accept="image/*" capture="environment" id="td-ph" hidden></label>`}</div>
+      ${ex?`<div style="font-size:12px;color:var(--text-dim);">أنشأها: ${esc(todoName(ex.created_by))} · ${todoFmt(ex.created_at)}${ex.status==='done'?' · اتقفلت '+todoFmt(ex.done_at):''}</div>`:''}
+    </div>
+    <div class="td-sh-foot"><button class="primary-btn" id="td-save" style="flex:1;justify-content:center;">حفظ</button>${ex&&canFull?`<button class="ghost-btn" id="td-del" style="color:#e5484d;">حذف</button>`:''}</div></div>`;
+    bind();
+  };
+  const grab=()=>{ const g=i=>document.getElementById(i);
+    if(canFull){ d.title=g('td-title').value; d.notes=g('td-notes').value; const du=g('td-due').value; d.due_at=du?new Date(du).toISOString():null; d.repeat=g('td-rep').value; if(g('td-asg')) d.assigned_to=g('td-asg').value;
+      d.checklist=(d.checklist||[]).map((c,i)=>({ t:(document.querySelector('[data-td-clt="'+i+'"]')||{value:c.t}).value, d:c.d }));
+      const rv=g('td-rem').value; if(rv==='custom'){ const r=g('td-remat').value; d.remind_at=r?new Date(r).toISOString():null; } else if(rv!==''&&d.due_at){ d.remind_at=new Date(new Date(d.due_at).getTime()-Number(rv)*60000).toISOString(); } else if(rv===''){ d.remind_at=null; }
+    } };
+  const bind=()=>{ const g=i=>document.getElementById(i);
+    // reminder select initial state
+    const rs=g('td-rem'); if(rs){ if(d.remind_at){ let sel='custom'; if(d.due_at){ const diff=Math.round((new Date(d.due_at)-new Date(d.remind_at))/60000); if([0,15,60,1440].includes(diff)) sel=String(diff); } rs.value=sel; } g('td-rem-c').style.display=rs.value==='custom'?'':'none'; rs.onchange=()=>{ g('td-rem-c').style.display=rs.value==='custom'?'':'none'; }; }
+    g('td-x').onclick=()=>ov.remove();
+    ov.querySelectorAll('[data-td-pri]').forEach(b=>b.onclick=()=>{ grab(); d.priority=b.dataset.tdPri; draw(); });
+    ov.querySelectorAll('[data-td-cl]').forEach(c=>c.onchange=()=>{ d.checklist[+c.dataset.tdCl].d=c.checked; });
+    ov.querySelectorAll('[data-td-cld]').forEach(b=>b.onclick=()=>{ grab(); d.checklist.splice(+b.dataset.tdCld,1); draw(); });
+    const add=()=>{ const v=g('td-cl-new').value.trim(); if(!v) return; grab(); d.checklist=d.checklist||[]; d.checklist.push({ t:v, d:false }); draw(); const n=g('td-cl-new'); if(n) n.focus(); };
+    if(g('td-cl-add')) g('td-cl-add').onclick=add; if(g('td-cl-new')) g('td-cl-new').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); add(); } };
+    if(g('td-ph')) g('td-ph').onchange=async e=>{ const fl=e.target.files[0]; if(!fl) return; grab(); d.photo=await fscStamp(fl); draw(); };
+    if(g('td-ph-rm')) g('td-ph-rm').onclick=()=>{ grab(); d.photo=null; draw(); };
+    ov.querySelectorAll('[data-fvz]').forEach(im=>im.onclick=()=>fvZoom(im.src));
+    g('td-save').onclick=async()=>{ grab(); if(!String(d.title||'').trim()){ toast('اكتب عنوان المهمة',false); return; }
+      const row={ title:d.title.trim(), notes:d.notes||null, priority:d.priority, due_at:d.due_at, remind_at:d.remind_at, repeat:d.repeat, assigned_to:d.assigned_to||me, checklist:d.checklist||[], photo:d.photo||null };
+      let ok;
+      if(ex){ const patch=canFull?row:{ checklist:row.checklist, photo:row.photo }; const {error}=await sb.from('todo_items').update(patch).eq('id',ex.id); ok=!error; if(error) toast('تعذّر الحفظ: '+error.message,false); }
+      else { const {error}=await sb.from('todo_items').insert(Object.assign({ created_by:me },row)); ok=!error; if(error) toast('تعذّر الحفظ: '+error.message,false); }
+      if(ok){ ov.remove(); toast('تم الحفظ',true); await loadTodos(); render(); } };
+    if(g('td-del')) g('td-del').onclick=async()=>{ if(!confirm('تمسح المهمة دي؟')) return; const {error}=await sb.from('todo_items').delete().eq('id',ex.id); if(error){ toast('تعذّر الحذف: '+error.message,false); return; } ov.remove(); await loadTodos(); render(); };
+  };
+  document.body.appendChild(ov); draw();
+}
 
 /* ============================= نظافة الواجهات: سقالات اليوم + تحقق عمال المقاول ============================= */
 const FSC_ITEMS=['طول السقالة وفقاً للرسم الهندسي للموقع','ربط مسامير الزراع بطريقة محكمة','التأكد من صحة مسار الوايرات','التأكد من سلامة الوايرات أثناء النقل والتركيب','تكامل هيكل السقالة وخلوه من العيوب','ثبات القاعدة وسلامة التثبيت','سلامة المنصات والحواجز','نظام التثبيت الجانبي مستقر','تثبيت الكابلات بجسم السقالة','زر التوقف الطارئ يعمل بكفاءة','فحص المكابح الأساسية والأمان','وحدة التحكم تعمل بسلاسة ( صعود / نزول )','فحص سرعة استجابة المواتير','فحص قواطع الكهرباء','تشغيل تجريبي للسقالة','مراجعة تركيب الكابلات بالمواتير ولوحة الكهرباء','فحص المحركات والتأكد من عدم وجود أي ملاحظات','فحص لوحة التحكم وأنها خالية من العيوب','سلامة كابل الكهرباء وعدم وجود تلف','لا توجد عوائق أو مخاطر في منطقة العمل','لا توجد اهتزازات غير طبيعية أثناء التشغيل','صوت المحرك ضمن النطاق الطبيعي','غطاء صندوق التحكم محكم الإغلاق','نقل وتخزين القطع المفكوكة إن وجد','تصوير السقالة بجميع تفاصيلها بعد انتهاء الأعمال'];
@@ -2960,8 +3146,8 @@ function renderBellDropdown(){
 
 function bindGlobalEvents(){
   paintStatusSelects();
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=async ()=>{ S.drawer=null; S.tasksQr=false; S.tab=b.dataset.tab; if(S.tab==='sideservices') S.modReqsLoaded=false; if(S.tab==='distribution'||S.tab==='today'||S.tab==='home') await refreshAssignments(); if(S.tab==='distribution'){ try{ await loadZoneData(); await loadWorkerCounts(); S._hkAt=Date.now(); S._hkDay=S.today; }catch(e){} } if(S.tab==='attendance') await loadAttendance(); if(S.tab==='cards') await loadCardHolders(); if(S.tab==='verify') await loadVerify(); if(S.tab==='fscaff'){ const _f=fscSt(); if(!_f.day||(S.profile.role==='facade_sv')) _f.day=S.today; _f.open=null; _f.draft=null; await loadFSC(); } if(S.tab==='fverify'){ const _f=fscSt(); if(!_f.fday||(S.profile.role==='facade_sv')) _f.fday=S.today; await loadFVerify(); } if(S.tab==='violations') await loadViolations(); if(S.tab==='reports') await loadDailyReports(); if(S.tab==='pest' && S.pestSchedLoaded) await loadPestSched(); if(S.tab==='home' && ['admin','opm'].includes(S.profile.role)) await loadPestHome(); render(); });
-  const mts=document.getElementById('mobile-tab-select'); if(mts) mts.onchange=async e=>{ S.tab=e.target.value; if(S.tab==='verify'){ try{ await loadVerify(); }catch(x){} } if(S.tab==='fscaff'){ try{ const _f=fscSt(); if(!_f.day||(S.profile.role==='facade_sv')) _f.day=S.today; _f.open=null; _f.draft=null; await loadFSC(); }catch(x){} } if(S.tab==='fverify'){ try{ const _f=fscSt(); if(!_f.fday||(S.profile.role==='facade_sv')) _f.fday=S.today; await loadFVerify(); }catch(x){} } render(); };
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=async ()=>{ S.drawer=null; S.tasksQr=false; S.tab=b.dataset.tab; if(S.tab==='sideservices') S.modReqsLoaded=false; if(S.tab==='distribution'||S.tab==='today'||S.tab==='home') await refreshAssignments(); if(S.tab==='distribution'){ try{ await loadZoneData(); await loadWorkerCounts(); S._hkAt=Date.now(); S._hkDay=S.today; }catch(e){} } if(S.tab==='todo') await loadTodos(); if(S.tab==='attendance') await loadAttendance(); if(S.tab==='cards') await loadCardHolders(); if(S.tab==='verify') await loadVerify(); if(S.tab==='fscaff'){ const _f=fscSt(); if(!_f.day||(S.profile.role==='facade_sv')) _f.day=S.today; _f.open=null; _f.draft=null; await loadFSC(); } if(S.tab==='fverify'){ const _f=fscSt(); if(!_f.fday||(S.profile.role==='facade_sv')) _f.fday=S.today; await loadFVerify(); } if(S.tab==='violations') await loadViolations(); if(S.tab==='reports') await loadDailyReports(); if(S.tab==='pest' && S.pestSchedLoaded) await loadPestSched(); if(S.tab==='home' && ['admin','opm'].includes(S.profile.role)) await loadPestHome(); render(); });
+  const mts=document.getElementById('mobile-tab-select'); if(mts) mts.onchange=async e=>{ S.tab=e.target.value; if(S.tab==='todo') await loadTodos(); if(S.tab==='verify'){ try{ await loadVerify(); }catch(x){} } if(S.tab==='fscaff'){ try{ const _f=fscSt(); if(!_f.day||(S.profile.role==='facade_sv')) _f.day=S.today; _f.open=null; _f.draft=null; await loadFSC(); }catch(x){} } if(S.tab==='fverify'){ try{ const _f=fscSt(); if(!_f.fday||(S.profile.role==='facade_sv')) _f.fday=S.today; await loadFVerify(); }catch(x){} } render(); };
   const lb=document.getElementById('logout-btn'); if(lb) lb.onclick=doSignOut;
   document.querySelectorAll('[data-view-photo]').forEach(b=>b.onclick=(e)=>{
     e.stopPropagation();
@@ -3013,6 +3199,7 @@ function renderTabBodyInner(){
     case 'orders': return renderOrders();
     case 'pest': return renderPest();
     case 'facade': return renderFacade();
+    case 'todo': if(!todoSt().loaded){ loadTodos().then(()=>{ if(S.tab==='todo') render(); }); } return renderTodo();
     case 'fscaff': return renderFScaff();
     case 'fverify': return renderFVerify();
     case 'waste': return renderWaste();
@@ -3046,6 +3233,7 @@ function bindTabEvents(){
     case 'orders': bindOrders(); break;
     case 'pest': bindPest(); break;
     case 'facade': bindFacade(); break;
+    case 'todo': bindTodo(); break;
     case 'fscaff': bindFScaff(); break;
     case 'fverify': bindFVerify(); break;
     case 'waste': bindWaste(); break;
@@ -9185,7 +9373,7 @@ async function bootApp(){
   startUrgentPoll();
   startTimerTick();
   await loadNotifications(true);
-  startNotifPoll(); startDistPoll(); startSvcPoll(); startChgPoll();
+  startNotifPoll(); startDistPoll(); startSvcPoll(); startChgPoll(); loadTodos().then(()=>render()).catch(()=>{});
   ensurePushSubscription();
   if(_pendingNtf){ markNotifReadByTag(_pendingNtf); }
   if(_pendingTab||_pendingNtf){ if(_pendingTab) S.tab=notifTarget(_pendingTab)||S.tab; try{ history.replaceState(null,'',location.pathname); }catch(e){} }
@@ -9377,6 +9565,7 @@ async function loadNotifications(initial){
   S.notifications=(data||[]).map(n=>({ id:n.id, text:(n.title||'')+(n.body?' — '+n.body:''), tab:n.tab, time:n.created_at, read:!!n.read, kind:n.kind }));
   if(!initial && fresh.length){
     playAlertSound(); toast('🔔 '+(fresh[0].title||'إشعار جديد'), true);
+    if(fresh.some(n=>String(n.kind||'').startsWith('todo_'))){ loadTodos().then(()=>{ if(S.tab==='todo') render(); }); }
     if(!S.pushActive) fresh.forEach(n=>notifyDevice(n.title||'إشعار', n.body||'', 'ntf-'+n.id));
   }
   const sig=(data||[]).map(n=>n.id+(n.read?'r':'u')).join(',');
@@ -9483,6 +9672,7 @@ function chgMarkSeen(tab){
   try{ localStorage.setItem(chgKey(),JSON.stringify(seen)); }catch(e){} chgRecount();
 }
 function chgBadge(id){
+  if(id==='todo'){ const n=todoBadgeCount(); return (n&&S.tab!=='todo')?`<span class="chg-badge">${n>99?'99+':n}</span>`:''; }
   if(!chgOn()) return ''; let n=S.chg.counts[id]||0;
   if(id==='adminpanel') n=apSubsFor(S.profile.role).reduce((a,x)=>a+(S.chg.counts[x[0]]||0),0);
   if(!n||S.tab===id) return '';
@@ -9494,6 +9684,7 @@ function renderBottomNav(tabs){
   if(g){
     const home=g.top.find(t=>t[0]==='home')||g.top[0];
     const b=[]; if(home) b.push(`<button data-tab="${home[0]}" class="${navOn(home[0])?'active':''}">${ICON[TAB_ICON[home[0]]]?ICON[TAB_ICON[home[0]]](20):''}<span>${esc(home[1].length>11?home[1].slice(0,10)+'…':home[1])}</span>${chgBadge(home[0])}</button>`);
+    g.top.filter(t=>t[0]==='todo').forEach(t=>b.push(`<button data-tab="todo" class="${navOn('todo')?'active':''}">${ICON.check?ICON.check(20):''}<span>${esc(t[1])}</span>${chgBadge('todo')}</button>`));
     g.secs.forEach(sec=>{
       if(sec.children.length===1){ const c=sec.children[0]; b.push(`<button data-tab="${c[0]}" class="${navOn(c[0])?'active':''}">${ICON[sec.icon]?ICON[sec.icon](20):''}<span data-no-i18n>${esc(sec.short)}</span>${chgBadge(c[0])}</button>`); }
       else b.push(`<button data-bn-sec="${sec.k}" class="${navSecOn(sec)?'active':''}">${ICON[sec.icon]?ICON[sec.icon](20):''}<span data-no-i18n>${esc(sec.short)}</span>${navSecBadge(sec)}</button>`);
