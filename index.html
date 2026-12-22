@@ -1546,7 +1546,7 @@ function supScopeOf(userId){ const a=supAssignOf(userId); if(a) return a.kind===
 function runAllowedFor(userId, l){ const run=taskRunOf(l.id); return !(run && run.assigned_to && run.assigned_to!==userId); }
 // أي قائمة السنيور أسندها له صراحةً لازم تظهر عنده، حتى لو القائمة تابعة لزون تاني
 function explicitTasksFor(userId){
-  return sortedTaskLists().filter(l=>l.active!==false && (S.taskRuns||[]).some(r=>r.list_id===l.id && r.date===S.today && r.assigned_to===userId));
+  return sortedTaskLists().filter(l=>l.active!==false && (S.taskRuns||[]).some(r=>r.list_id===l.id && taskRunCurrent(r) && r.assigned_to===userId));
 }
 function tasksForSupervisor(userId, shift){
   const baseList=tasksForSupervisorBase(userId, shift); const have=new Set(baseList.map(l=>l.id));
@@ -1584,6 +1584,13 @@ function taskWindowBase(l){
   const o=hhmmToMin(l.open_time), c=hhmmToMin(l.close_time);
   if(o==null && c==null) return { state:'open', secs:null };
   const now=cairoMinutes()*60 + new Date().getSeconds();
+  const per=taskPeriod(l,S.today);
+  if(per){   // مهمة ممتدة: بتفتح أول يوم الساعة open_time، وبتقفل آخر يوم الساعة close_time، ومفتوحة طول الأيام اللي بينهم
+    const O2=(o==null?0:o)*60, C2=(c==null?1440:c)*60;
+    if(S.today<per.start || (S.today===per.start && now<O2)) return { state:'before', secs:Math.max(0,O2-now) };
+    if(S.today>per.end || (S.today===per.end && now>=C2)) return { state:'closed', secs:0 };
+    return { state:'open', secs: S.today===per.end ? C2-now : null };
+  }
   const O=(o==null?0:o)*60, C=(c==null?1440:c)*60;
   if(O<=C){ if(now<O) return {state:'before',secs:O-now}; if(now>=C) return {state:'closed',secs:0}; return {state:'open',secs:C-now}; }
   if(now>=O) return {state:'open',secs:(86400-now)+C}; if(now<C) return {state:'open',secs:C-now}; return {state:'before',secs:O-now};
@@ -3368,7 +3375,7 @@ function distRunStatus(r,list,nowMin){
 function undistributedToday(){
   if(S.today<DIST_RULE_FROM) return [];
   const nowMin=fvCairoMin(), out=[];
-  (S.taskRuns||[]).filter(r=>r.date===S.today).forEach(r=>{
+  (S.taskRuns||[]).filter(taskRunCurrent).forEach(r=>{
     const l=(S.taskLists||[]).find(x=>x.id===r.list_id); if(!l) return;
     const st=distRunStatus(r,l,nowMin); if(!st) return;
     const zt=(S.zoneTasks||[]).find(x=>x.list_id===l.id), z=zt&&(S.hkZones||[]).find(x=>x.id===zt.zone_id);
@@ -4945,7 +4952,7 @@ async function loadWaste(){ S.waste = (await dbSelect('waste_removal_jobs')) ?? 
 function taskItemsOf(listId){
   return (S.taskItems||[]).filter(i=>i.list_id===listId && i.active!==false).sort((a,b)=>(a.position||0)-(b.position||0) || String(a.id).localeCompare(String(b.id)));
 }
-function taskRunOf(listId, date){ return (S.taskRuns||[]).find(r=>r.list_id===listId && r.date===(date||S.today)) || null; }
+function taskRunOf(listId, date){ const l=(S.taskLists||[]).find(x=>x.id===listId); const d=taskRunDateFor(l, date||S.today); return (S.taskRuns||[]).find(r=>r.list_id===listId && r.date===d) || null; }
 function taskItemDone(run, itemId){ const x=(S.taskRunItems||[]).find(z=>z.run_id===run.id && z.item_id===itemId); return !!(x && x.done); }
 function taskProgress(list){
   const run=taskRunOf(list.id); const items=taskItemsOf(list.id);
@@ -4962,8 +4969,23 @@ function taskFreqText(l){
   if(f==='range') return 'شهري · من يوم '+l.day_from+' إلى '+l.day_to;
   return 'يومي';
 }
+// فترة المهمة الشهرية الممتدة: تشغيل واحد بتاريخ أول يوم من الفترة، بيفتح أول يوم وبيقفل آخر يوم
+function taskPeriod(l, date){
+  if(!l || l.frequency!=='range' || !l.day_from) return null;
+  const y=+String(date).slice(0,4), m=+String(date).slice(5,7), dim=new Date(y,m,0).getDate();
+  const pad=n=>String(n).padStart(2,'0');
+  const a=Math.min(+l.day_from,dim), b=Math.min(+(l.day_to||l.day_from),dim);
+  return { start:y+'-'+pad(m)+'-'+pad(a), end:y+'-'+pad(m)+'-'+pad(b) };
+}
+function taskRunDateFor(l, date){ const p=taskPeriod(l,date); return p? p.start : date; }
+function taskRunCurrent(r){
+  if(r.date===S.today) return true;
+  const l=(S.taskLists||[]).find(x=>x.id===r.list_id); const p=taskPeriod(l,S.today);
+  return !!(p && r.date===p.start && S.today>=p.start && S.today<=p.end);
+}
 function taskDueOn(l, date){
   const f=l.frequency||'daily'; if(f==='daily') return true;
+  if((f==='weekly'||f==='range') && l.cycle_anchor && String(date).slice(0,10)<String(l.cycle_anchor).slice(0,10)) return false;   // تاريخ بداية الجدول
   const d=new Date(date+'T00:00:00');
   if(f==='cycle'){   // دورة أيام (غسيل) — اليوم رقم cycle_day من كل cycle_len يوم، بداية من cycle_anchor
     if(!l.cycle_anchor||!l.cycle_len||!l.cycle_day) return false;
@@ -4972,7 +4994,7 @@ function taskDueOn(l, date){
     if(diff<0) return false;
     return (diff % (+l.cycle_len))+1===+l.cycle_day;
   }
-  if(f==='range'){ const dm=d.getDate(); return dm>=(+l.day_from||1) && dm<=(+l.day_to||31); }
+  if(f==='range'){ const p=taskPeriod(l,date); return !!p && date>=p.start && date<=p.end; }
   if(f==='weekly') return d.getDay()===(l.repeat_day==null?6:+l.repeat_day);
   if(f==='monthly'){ const dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(); return d.getDate()===Math.min(+l.repeat_day||1, dim); }
   return true;
@@ -4999,7 +5021,9 @@ function tasksForShift(shift){ return sortedTaskLists().filter(l=>l.active!==fal
 // المهمة اتقفلت (عدّى ميعاد القفل) وما اتأكدتش من المشرف
 function taskMissed(l,run){
   if(!l||!run||run.status==='completed'||run.supervisor_marked_done) return false;
-  if(run.date && run.date<S.today) return true;
+  const per=taskPeriod(l,run.date||S.today);
+  if(per){ if(S.today>per.end) return true; }
+  else if(run.date && run.date<S.today) return true;
   return !!l.close_time && taskWindowState(l).state==='closed';
 }
 function canOverrideClosed(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'; }
@@ -5042,7 +5066,7 @@ async function ensureTaskHistory(from){
   S.taskRunsHist=(S.taskRunsHist||[]).concat(rows); S._taskHistFrom=from; return true;
 }
 async function loadTaskRunItems(){
-  const ids=(S.taskRuns||[]).filter(r=>r.date===S.today).map(r=>r.id);
+  const ids=(S.taskRuns||[]).filter(taskRunCurrent).map(r=>r.id);
   if(!ids.length){ S.taskRunItems=[]; return; }
   let all=[];
   for(let k=0;k<ids.length;k+=25){   // شرائح: عشان ما نتخطاش حد الـ1000 صف
@@ -5074,9 +5098,8 @@ async function refreshRunFresh(runId){
 }
 async function ensureTodayTaskRuns(){
   const date=S.today;
-  const existing=(S.taskRuns||[]).filter(r=>r.date===date);
-  const missing=(S.taskLists||[]).filter(l=>l.active!==false && taskDueToday(l) && !existing.find(r=>r.list_id===l.id))
-    .map(l=>({ id:uid('trun'), date, list_id:l.id, status:'incomplete', supervisor_marked_done:false }));
+  const missing=(S.taskLists||[]).filter(l=>l.active!==false && taskDueToday(l) && !(S.taskRuns||[]).find(r=>r.list_id===l.id && r.date===taskRunDateFor(l,date)))
+    .map(l=>({ id:uid('trun'), date:taskRunDateFor(l,date), list_id:l.id, status:'incomplete', supervisor_marked_done:false }));
   if(!missing.length) return;
   const {error}=await sb.from('task_runs').upsert(missing,{onConflict:'list_id,date',ignoreDuplicates:true});
   if(error){ console.error('task_runs upsert',error); return; }
