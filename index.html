@@ -4958,11 +4958,21 @@ function taskFreqText(l){
   const f=l.frequency||'daily';
   if(f==='weekly'){ const rd=(l.repeat_day==null?6:+l.repeat_day); const d=WEEKDAY_OPTIONS.find(x=>x[0]===rd); return 'أسبوعي · '+(d?d[1]:''); }
   if(f==='monthly') return 'شهري · يوم '+(l.repeat_day||1);
+  if(f==='cycle') return 'دورة '+l.cycle_len+' يوم · اليوم '+l.cycle_day;
+  if(f==='range') return 'شهري · من يوم '+l.day_from+' إلى '+l.day_to;
   return 'يومي';
 }
 function taskDueOn(l, date){
   const f=l.frequency||'daily'; if(f==='daily') return true;
   const d=new Date(date+'T00:00:00');
+  if(f==='cycle'){   // دورة أيام (غسيل) — اليوم رقم cycle_day من كل cycle_len يوم، بداية من cycle_anchor
+    if(!l.cycle_anchor||!l.cycle_len||!l.cycle_day) return false;
+    const a=String(l.cycle_anchor).slice(0,10).split('-').map(Number), b=String(date).slice(0,10).split('-').map(Number);
+    const diff=Math.round((Date.UTC(b[0],b[1]-1,b[2])-Date.UTC(a[0],a[1]-1,a[2]))/86400000);
+    if(diff<0) return false;
+    return (diff % (+l.cycle_len))+1===+l.cycle_day;
+  }
+  if(f==='range'){ const dm=d.getDate(); return dm>=(+l.day_from||1) && dm<=(+l.day_to||31); }
   if(f==='weekly') return d.getDay()===(l.repeat_day==null?6:+l.repeat_day);
   if(f==='monthly'){ const dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(); return d.getDate()===Math.min(+l.repeat_day||1, dim); }
   return true;
@@ -4973,12 +4983,13 @@ function taskFreqFields(l){
   return `<div class="form-row"><label>تكرار المهمة</label><select id="m-tl-freq">
       <option value="daily" ${f==='daily'?'selected':''}>يومي</option>
       <option value="weekly" ${f==='weekly'?'selected':''}>أسبوعي</option>
-      <option value="monthly" ${f==='monthly'?'selected':''}>شهري</option></select></div>
+      <option value="monthly" ${f==='monthly'?'selected':''}>شهري</option>${(f==='cycle'||f==='range')?`<option value="keep" selected>${esc(taskFreqText(l))} (من الجدول)</option>`:''}</select></div>
     <div class="form-row" id="m-tl-weekday-row" style="${f==='weekly'?'':'display:none;'}"><label>يوم الأسبوع</label><select id="m-tl-weekday">${WEEKDAY_OPTIONS.map(([v,n])=>`<option value="${v}" ${(rd==null?6:rd)===v?'selected':''}>${n}</option>`).join('')}</select></div>
     <div class="form-row" id="m-tl-monthday-row" style="${f==='monthly'?'':'display:none;'}"><label>يوم الشهر (1–31)</label><input type="number" min="1" max="31" id="m-tl-monthday" value="${(f==='monthly'&&rd)?rd:1}"></div>`;
 }
 function readTaskFreq(){
   const f=document.getElementById('m-tl-freq').value;
+  if(f==='keep') return {};
   if(f==='weekly') return { frequency:'weekly', repeat_day:+document.getElementById('m-tl-weekday').value };
   if(f==='monthly'){ let d=parseInt(document.getElementById('m-tl-monthday').value,10); if(!(d>=1&&d<=31)) d=1; return { frequency:'monthly', repeat_day:d }; }
   return { frequency:'daily', repeat_day:null };
