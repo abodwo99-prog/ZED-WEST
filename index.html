@@ -8353,7 +8353,7 @@ function renderModal(){
     <div class="form-row"><label>التاريخ</label><input type="date" id="m-ord-date" value="${S.today}"></div>
     ${ex?'':'<div id="ord-availability-msg" style="font-size:12px;margin:-4px 0 10px;"></div>'}
     <div class="form-row"><label>الميعاد</label>${time12Input('m-ord-time', '')}</div>
-    <div class="form-row"><label>رقم Sales Force (اختياري)</label><input id="m-ord-client"></div>
+    <div class="form-row"><label>رقم Sales Force (إجباري)</label><input id="m-ord-client" required></div>
     ${ex?'<div class="form-row"><label>سبب الطلب الإضافي</label><textarea id="m-ord-extra-reason" placeholder="مثال: العميل طلب موعد عاجل"></textarea></div>':''}
     <div class="form-row"><label>ملاحظات (اختياري)</label><textarea id="m-ord-notes"></textarea></div>
     <div class="form-row"><label>حالة الدفع</label><select id="m-ord-payment"><option value="unpaid">غير مدفوع</option><option value="paid">مدفوع</option></select></div>
