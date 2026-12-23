@@ -4578,26 +4578,28 @@ function priceDisplayHtml(price, isSpecialized){
   return `<span style="color:var(--mint);font-weight:700;">السعر: ${price.toLocaleString('en-US')} ج.م</span>`;
 }
 const MAX_ORDERS_PER_DAY = 2;
+const ORDERS_3_FROM = '2027-01-01';   // من 1 يناير 2027 الحد 3 أوردرات في اليوم
+function maxOrdersFor(date){ return String(date||'')>=ORDERS_3_FROM ? 3 : MAX_ORDERS_PER_DAY; }
 function ordersCountForDate(date){ return S.orders.filter(o=>o.scheduled_date===date && !['postponed','cancelled'].includes(o.status) && orderApproved(o) && !o.extra_reason).length; }
 function findNextAvailableOrderDate(fromDate){
   let d = new Date(fromDate+'T00:00:00');
   for(let i=0;i<60;i++){
     d.setDate(d.getDate()+1);
     const ds = dateStr(d);
-    if(ordersCountForDate(ds) < MAX_ORDERS_PER_DAY) return ds;
+    if(ordersCountForDate(ds) < maxOrdersFor(ds)) return ds;
   }
   return null;
 }
 function updateOrderAvailabilityMsg(date){
   const box = document.getElementById('ord-availability-msg'); if(!box) return;
   const count = ordersCountForDate(date);
-  if(count >= MAX_ORDERS_PER_DAY){
+  if(count >= maxOrdersFor(date)){
     const next = findNextAvailableOrderDate(date);
-    box.innerHTML = `<span style="color:var(--coral);font-weight:700;">❌ اليوم ده مكتمل (${count}/${MAX_ORDERS_PER_DAY})</span>` + (next? ` — <button type="button" class="ghost-btn" id="use-next-date-btn" data-next-date="${next}" style="padding:3px 8px;font-size:11px;">أقرب موعد متاح: ${next}</button>` : '');
+    box.innerHTML = `<span style="color:var(--coral);font-weight:700;">❌ اليوم ده مكتمل (${count}/${maxOrdersFor(date)})</span>` + (next? ` — <button type="button" class="ghost-btn" id="use-next-date-btn" data-next-date="${next}" style="padding:3px 8px;font-size:11px;">أقرب موعد متاح: ${next}</button>` : '');
     const btn = box.querySelector('#use-next-date-btn');
     if(btn) btn.onclick=()=>{ document.getElementById('m-ord-date').value = btn.dataset.nextDate; updateOrderAvailabilityMsg(btn.dataset.nextDate); };
   } else {
-    box.innerHTML = `<span style="color:var(--mint);font-weight:700;">✓ متاح (${count}/${MAX_ORDERS_PER_DAY})</span>`;
+    box.innerHTML = `<span style="color:var(--mint);font-weight:700;">✓ متاح (${count}/${maxOrdersFor(date)})</span>`;
   }
 }
 
@@ -8891,7 +8893,7 @@ async function handleModalSave(){
     const ex = !!m.extra;
     const isAppr = S.profile.role==='admin'||S.profile.role==='opm';
     const scheduled_date = document.getElementById('m-ord-date').value;
-    if(!ex && ordersCountForDate(scheduled_date) >= MAX_ORDERS_PER_DAY){
+    if(!ex && ordersCountForDate(scheduled_date) >= maxOrdersFor(scheduled_date)){
       const next = findNextAvailableOrderDate(scheduled_date);
       toast(`اليوم ده مكتمل${next?' — أقرب موعد متاح: '+next:''} — أو استخدم "طلب وحدة إضافية"`, false);
       return;
