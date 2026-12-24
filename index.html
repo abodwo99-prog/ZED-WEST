@@ -3403,7 +3403,15 @@ async function loadOpmReviews(){
     S.opmReviews=[].concat(a||[],b||[]);
   }catch(e){ console.warn('opm_reviews',e); if(!S.opmReviews) S.opmReviews=[]; }
 }
-async function loadOpmDue(){ try{ const r=await sb.from('opm_due').select('kind,ref_id,title,body,due_at,alerted'); if(!r.error) S.opmDue=r.data||[]; }catch(e){ if(!S.opmDue) S.opmDue=[]; } }
+async function loadOpmDue(){ try{ const r=await sb.from('opm_due').select('kind,ref_id,title,body,due_at,alerted'); if(!r.error) S.opmDue=r.data||[]; }catch(e){ if(!S.opmDue) S.opmDue=[]; } try{ await loadOpmLeave(); }catch(e){} }
+// ===== إجازة مشرف OPM: لما كل مشرفي OPM يبقوا في إجازة، اعتمادات الفترة دي بتقف ومبتطلعش لحد =====
+async function loadOpmLeave(){ const r=await sb.from('opm_sv_leave').select('id,user_id,from_date,to_date,note'); if(!r.error) S.opmLeave=r.data||[]; else if(!S.opmLeave) S.opmLeave=[]; }
+function opmSvOnLeave(uid,date){ const d=date||S.today; return (S.opmLeave||[]).some(l=>l.user_id===uid && l.from_date<=d && (!l.to_date || l.to_date>=d)); }
+function opmLeaveCovers(date){   // true لو كل مشرفي OPM المفعّلين في إجازة في التاريخ ده
+  const svs=(S.users||[]).filter(u=>u.role==='opm_sv' && u.active!==false);
+  if(!svs.length && S.profile && S.profile.role==='opm_sv') return opmSvOnLeave(S.profile.id,date);
+  return svs.length>0 && svs.every(u=>opmSvOnLeave(u.id,date));
+}
 function opmDueOf(kind,ref){ return (S.opmDue||[]).find(d=>d.kind===kind&&d.ref_id===ref)||null; }
 function opmLast(kind,ref){ let best=null; (S.opmReviews||[]).forEach(r=>{ if(r.kind===kind&&r.ref_id===ref&&(!best||String(r.decided_at)>String(best.decided_at))) best=r; }); return best; }
 function attEffective(a){   // حضور إداري HK بيتحسب فعليًا بعد تأكيد مشرف OPM (من تاريخ القاعدة)
@@ -3413,15 +3421,15 @@ function attEffective(a){   // حضور إداري HK بيتحسب فعليًا 
   const lr=opmLast('attendance',String(a.id)); return !!lr && lr.status==='approved';
 }
 function opmPending(){
-  const out={ tasks:[], att:[], pest:[], facade:[], missed:(S.opmDue||[]).filter(d=>d.kind==='task_missed').sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at))), daily:(S.opmDue||[]).filter(d=>['pest_sched','svc_item','waste'].includes(d.kind)).sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at))) }, from2=taskDateAgo(2), from7=taskDateAgo(7);
-  (S.taskRuns||[]).forEach(r=>{ if(r.status!=='completed'||r.date<OPMSV_FROM||r.date<from2) return;
+  const out={ tasks:[], att:[], pest:[], facade:[], missed:(S.opmDue||[]).filter(d=>d.kind==='task_missed' && !opmLeaveCovers(S.today)).sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at))), daily:(S.opmDue||[]).filter(d=>['pest_sched','svc_item','waste'].includes(d.kind)).sort((a,b)=>String(a.due_at).localeCompare(String(b.due_at))) }, from2=taskDateAgo(2), from7=taskDateAgo(7);
+  (S.taskRuns||[]).forEach(r=>{ if(r.status!=='completed'||r.date<OPMSV_FROM||r.date<from2||opmLeaveCovers(r.date)) return;
     const l=(S.taskLists||[]).find(x=>x.id===r.list_id); if(!l) return; const lr=opmLast('task',r.id);
     if(!lr && !opmLast('task_admin_ext',r.id)) out.tasks.push({ r, l }); });
   out.tasks.sort((a,b)=>String(a.l.close_time||'99:99').localeCompare(String(b.l.close_time||'99:99')));
-  (S.attendance||[]).forEach(a=>{ if(a.date<OPMSV_FROM) return; const u=(S.users||[]).find(x=>x.id===a.entered_by); if(!u||u.role!=='hk_admin') return; if(!opmLast('attendance',String(a.id))) out.att.push(a); });
-  (S.pest||[]).forEach(q=>{ if(q.status!=='completed'||q.scheduled_date<OPMSV_FROM||q.scheduled_date<from7) return; const lr=opmLast('pest',q.id); if(!lr) out.pest.push(q); });
-  (S.facade||[]).forEach(f=>{ if(f.status!=='completed'||f.date<OPMSV_FROM||f.date<from7) return; const lr=opmLast('facade_work',f.id); if(!lr) out.facade.push({ kind:'facade_work', x:f }); });
-  (S.orders||[]).forEach(o=>{ if(o.order_type!=='facade_cleaning'||o.status!=='completed'||!orderApproved(o)||o.scheduled_date<OPMSV_FROM||o.scheduled_date<from7) return; const lr=opmLast('facade_order',o.id); if(!lr) out.facade.push({ kind:'facade_order', x:o }); });
+  (S.attendance||[]).forEach(a=>{ if(a.date<OPMSV_FROM||opmLeaveCovers(a.date)) return; const u=(S.users||[]).find(x=>x.id===a.entered_by); if(!u||u.role!=='hk_admin') return; if(!opmLast('attendance',String(a.id))) out.att.push(a); });
+  (S.pest||[]).forEach(q=>{ if(q.status!=='completed'||q.scheduled_date<OPMSV_FROM||q.scheduled_date<from7||opmLeaveCovers(q.scheduled_date)) return; const lr=opmLast('pest',q.id); if(!lr) out.pest.push(q); });
+  (S.facade||[]).forEach(f=>{ if(f.status!=='completed'||f.date<OPMSV_FROM||f.date<from7||opmLeaveCovers(f.date)) return; const lr=opmLast('facade_work',f.id); if(!lr) out.facade.push({ kind:'facade_work', x:f }); });
+  (S.orders||[]).forEach(o=>{ if(o.order_type!=='facade_cleaning'||o.status!=='completed'||!orderApproved(o)||o.scheduled_date<OPMSV_FROM||o.scheduled_date<from7||opmLeaveCovers(o.scheduled_date)) return; const lr=opmLast('facade_order',o.id); if(!lr) out.facade.push({ kind:'facade_order', x:o }); });
   return out;
 }
 function opmLeftTxt(l){
@@ -3447,6 +3455,10 @@ function opmCardHtml(kind,ref,title,lines,acceptLbl,rejectLbl){
     ${locked?'':`<div style="display:flex;gap:8px;margin-top:10px;"><button class="primary-btn" data-opm-ok="${esc(kind)}|${esc(encodeURIComponent(ref))}" style="flex:1;justify-content:center;">✅ ${acceptLbl}</button><button class="ghost-btn danger" data-opm-no="${esc(kind)}|${esc(encodeURIComponent(ref))}|${esc(title.replace(/<[^>]*>/g,''))}" style="flex:1;justify-content:center;">❌ ${rejectLbl}</button></div>`}</div>`;
 }
 function renderOpmSvHome(){
+  if(S.profile && opmSvOnLeave(S.profile.id)){
+    const lv=(S.opmLeave||[]).find(l=>l.user_id===S.profile.id && l.from_date<=S.today && (!l.to_date||l.to_date>=S.today));
+    return `<div class="card" style="padding:18px;text-align:center;"><div style="font-size:30px;">🌴</div><div style="font-weight:900;font-size:16px;margin:6px 0;">أنت في إجازة</div><div style="font-size:13px;color:var(--text-dim);line-height:1.9;">الاعتمادات واقفة ومش بتظهر ليك ولا للإدارة${lv&&lv.to_date?' · لحد '+esc(lv.to_date):''}.</div></div>`;
+  }
   const P=opmPending(), today=S.today, dayLbl=new Date().toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'});
   const nm=id=>esc(shownName(id)||'-');
   const sec=(n,title,cnt,body,empty)=>`<div class="section-title"><h2>${n} ${title}${cnt?` <span style="background:var(--coral);color:#fff;border-radius:10px;padding:0 8px;font-size:12px;">${cnt}</span>`:''}</h2></div>${body||`<div class="card" style="margin-bottom:12px;color:var(--text-dim);font-size:13px;">${empty}</div>`}`;
@@ -7433,8 +7445,37 @@ function startUrgentPoll(){
 /* ============================= LOCATIONS (admin) ============================= */
 
 /* ============================= USERS (admin) ============================= */
+function opmLeaveCard(){
+  const svs=(S.users||[]).filter(u=>u.role==='opm_sv' && u.active!==false);
+  if(!svs.length) return '';
+  const rows=svs.map(u=>{
+    const on=opmSvOnLeave(u.id); const lv=(S.opmLeave||[]).find(l=>l.user_id===u.id && l.from_date<=S.today && (!l.to_date||l.to_date>=S.today));
+    return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line);">
+      <b style="min-width:120px;">${esc(u.full_name||u.email)}</b>
+      ${on?`<span class="badge postponed"><span class="dot"></span>في إجازة${lv&&lv.to_date?' لحد '+esc(lv.to_date):''}</span><button class="ghost-btn" data-lv-end="${u.id}">إنهاء الإجازة</button>`
+          :`<span class="badge done"><span class="dot"></span>شغّال</span><label style="font-size:12px;color:var(--text-dim);">لحد تاريخ (اختياري)</label><input type="date" data-lv-to="${u.id}" style="padding:5px 8px;border:1px solid var(--line);border-radius:7px;"><button class="primary-btn" data-lv-start="${u.id}">بدء إجازة</button>`}
+    </div>`; }).join('');
+  return `<div class="card" style="padding:12px 14px;margin-bottom:12px;"><div style="font-weight:900;margin-bottom:2px;">🌴 إجازة مشرف OPM</div><div style="font-size:12px;color:var(--text-dim);line-height:1.8;">وهو في إجازة: اعتماداته بتقف ومبتطلعش له ولا ليك ولا للـ OPM. (لو في أكتر من مشرف، بتقف لما كلهم يبقوا في إجازة.)</div>${rows}</div>`;
+}
+async function opmLeaveAct(kind, uid){
+  const cairo=S.today; const y=new Date(cairo+'T00:00:00'); y.setDate(y.getDate()-1); const yest=dateStr(y);
+  try{
+    if(kind==='start'){
+      const to=(document.querySelector(`[data-lv-to="${uid}"]`)||{}).value||null;
+      const {error}=await sb.from('opm_sv_leave').insert({ id:uid_('lv'), user_id:uid, from_date:cairo, to_date:to||null, created_by:S.session.user.id });
+      if(error) throw error; toast('اتفعّلت الإجازة — الاعتمادات وقفت');
+    } else {
+      const rows=(S.opmLeave||[]).filter(l=>l.user_id===uid && l.from_date<=cairo && (!l.to_date||l.to_date>=cairo));
+      for(const l of rows){ const {error}=await sb.from('opm_sv_leave').update({ to_date: yest<l.from_date? l.from_date : yest }).eq('id',l.id); if(error) throw error; }
+      toast('رجع من الإجازة — الاعتمادات رجعت تشتغل');
+    }
+    await loadOpmLeave(); render();
+  }catch(e){ console.error('opm leave',e); toast('تعذّر تحديث الإجازة: '+(e.message||e),false); }
+}
+function uid_(p){ return uid(p); }
 function renderUsers(){
   return `
+  ${S.profile&&S.profile.role==='admin'?opmLeaveCard():''}
   <div class="toolbar"><button class="primary-btn" id="add-user-btn">${ICON.plus()} إضافة مستخدم جديد</button><button class="ghost-btn" id="bulk-sv-btn">${ICON.users(14)} إضافة مشرفين HK SV دفعة واحدة</button>${(S.users||[]).filter(u=>!u.active&&u.id!==S.session.user.id).length?`<button class="ghost-btn danger" id="del-susp-btn">${ICON.trash()} حذف الموقوفين نهائيًا (${(S.users||[]).filter(u=>!u.active&&u.id!==S.session.user.id).length})</button>`:''}</div>
   <div class="tbl-wrap"><table><thead><tr><th>الاسم</th><th>الإيميل</th><th>الدور</th><th>الحالة</th><th>دخول QR</th><th></th></tr></thead><tbody>
   ${S.users.map(u=>{
@@ -7460,6 +7501,9 @@ function renderUsers(){
   </tbody></table></div>`;
 }
 function bindUsers(){
+  if(S.profile&&S.profile.role==='admin'&&!S._opmLeaveLoaded){ S._opmLeaveLoaded=true; loadOpmLeave().then(()=>{ if(S.tab==='users') render(); }); }
+  document.querySelectorAll('[data-lv-start]').forEach(b=>b.onclick=()=>opmLeaveAct('start',b.dataset.lvStart));
+  document.querySelectorAll('[data-lv-end]').forEach(b=>b.onclick=()=>opmLeaveAct('end',b.dataset.lvEnd));
   document.getElementById('add-user-btn').onclick=()=>{ S.modal={type:'addUser'}; render(); };
   document.getElementById('bulk-sv-btn').onclick=()=>{ S.modal={type:'bulkSupervisors'}; render(); };
   const dsb=document.getElementById('del-susp-btn');
