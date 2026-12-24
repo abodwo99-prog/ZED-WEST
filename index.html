@@ -5359,6 +5359,31 @@ async function loadAttendance(){ S.attendance = (await dbSelect('attendance_reco
 async function loadAttEditReqs(){ S.attEditReqs = (await dbSelect('attendance_edit_requests')) ?? S.attEditReqs; }
 
 /* ============================= COMPLAINTS ============================= */
+const CX_SF_FIELDS=[['case_number','رقم الكيس (Case)','m-cx-case'],['request_type','نوع الطلب','m-cx-rtype'],['department','القسم','m-cx-dept'],['service','الخدمة','m-cx-service'],['category','التصنيف','m-cx-cat'],['problem_code','Problem Code','m-cx-pcode'],['priority','الأولوية','m-cx-prio'],['sf_status','حالة الكيس في Sales Force','m-cx-sfst']];
+function cxSfFields(c){ return CX_SF_FIELDS.map(([k,l,id])=>`<div class="form-row"><label>${l}</label><input id="${id}" value="${esc((c&&c[k])||'')}"></div>`).join(''); }
+// بيحلّل نص Case من Sales Force. بيانات العميل (الاسم/الموبايل/الإيميل) بتتجاهل عمدًا.
+function parseSfCase(text){
+  const KEYS={ 'case number':'case_number','unit number':'unit_code','request type':'request_type','department':'department','service':'service','category':'category','problem code':'problem_code','description':'description','source':'source','priority':'priority','status':'sf_status','customer name':null,'customer mobile':null,'customer email':null };
+  const out={}; let cur=undefined;
+  String(text||'').split(/\r?\n/).forEach(line=>{
+    const m=/^\s*([A-Za-z][A-Za-z ]{1,30}?)\s*:\s*(.*)$/.exec(line);
+    if(m && Object.prototype.hasOwnProperty.call(KEYS,m[1].trim().toLowerCase())){ cur=KEYS[m[1].trim().toLowerCase()]; if(cur) out[cur]=m[2].trim(); return; }
+    if(cur && line.trim()) out[cur]=(out[cur]?out[cur]+'\n':'')+line.trim();
+  });
+  return out;
+}
+function cxChannelFromSource(src){ const t=String(src||'').toLowerCase(); if(/call/.test(t)) return 'callcenter'; if(/mail/.test(t)) return 'email'; if(/phone|tel/.test(t)) return 'phone'; if(/^cm$|\bcm\b/.test(t)) return 'cm'; return t? 'other':''; }
+function cxApplyPaste(){
+  const ta=document.getElementById('m-cx-paste'); if(!ta) return;
+  const d=parseSfCase(ta.value); const set=(id,v)=>{ const el=document.getElementById(id); if(el && v!=null && v!=='') el.value=v; };
+  if(!Object.keys(d).length){ toast('مقدرتش أقرا بيانات Case في النص ده',false); return; }
+  set('m-cx-unit',d.unit_code); set('m-cx-desc',d.description);
+  const ch=cxChannelFromSource(d.source); if(ch) set('m-cx-channel',ch);
+  CX_SF_FIELDS.forEach(([k,l,id])=>set(id,d[k]));
+  ta.value=''; ta.placeholder='اتعبّت البيانات تحت ✔ (النص اتمسح من الخانة وبيانات العميل اتجاهلت)';
+  toast('اتعبّت البيانات — راجعها واضغط تسجيل',true);
+}
+function cxSfValues(){ const o={}; CX_SF_FIELDS.forEach(([k,l,id])=>{ const el=document.getElementById(id); o[k]=el? (el.value.trim()||null) : null; }); return o; }
 function renderComplaints(){
   const list = S.complaints.filter(c=>!S.unitQ||fmUnitMatch(c.unit_code)).sort((a,b)=> a.date<b.date?1:-1);
   const pending = list.filter(c=>c.status==='pending');
@@ -5373,7 +5398,8 @@ function renderComplaints(){
       <div>
         <b style="font-size:14px;">${esc(c.unit_code||'-')}</b>
         ${c.status==='resolved'?'<span class="badge done"><span class="dot"></span>تم الحل</span>':'<span class="badge pending"><span class="dot"></span>قيد المتابعة</span>'}
-        <div style="color:var(--text-dim);font-size:11.5px;margin-top:3px;">${c.date} — ${CHANNEL_LABEL[c.channel]||c.channel}</div>
+        <div style="color:var(--text-dim);font-size:11.5px;margin-top:3px;">${c.date} — ${CHANNEL_LABEL[c.channel]||c.channel}${c.case_number?' — Case '+esc(c.case_number):''}</div>
+        ${(c.category||c.service||c.priority||c.request_type||c.department||c.sf_status)?`<div style="color:var(--text-dim);font-size:11.5px;margin-top:2px;">${[c.request_type,c.department,c.service,c.category,c.priority&&('أولوية: '+c.priority),c.sf_status&&('SF: '+c.sf_status)].filter(Boolean).map(esc).join(' · ')}</div>`:''}
       </div>
       <div style="display:flex;gap:6px;">
         <button class="ghost-btn" data-edit-complaint="${c.id}">تعديل</button>
@@ -8578,12 +8604,16 @@ function renderModal(){
     <div class="form-row"><label>السبب (إلزامي)</label><textarea id="m-wr-reason"></textarea></div>
     <button class="primary-btn" style="width:100%;justify-content:center;" id="m-save">تأكيد</button>`);
   if(m.type==='addComplaint') return modalWrap('تسجيل شكوى جديدة', `
+    <div class="form-row" style="background:var(--amber-light);border-radius:10px;padding:10px 12px;"><label>📋 لصق ذكي من Sales Force</label>
+      <textarea id="m-cx-paste" rows="4" placeholder="الصق هنا الـ Case كله وهيتعبّى الباقي لوحده..."></textarea>
+      <div style="font-size:11.5px;color:var(--text-dim);margin-top:4px;line-height:1.7;">بيتعبّى: رقم الوحدة والوصف والقناة وباقي البيانات. اسم العميل وموبايله وإيميله بيتجاهلوا ومبيتخزنوش.</div></div>
     <div class="form-row"><label>رقم الوحدة</label><input id="m-cx-unit"></div>
-    <div class="form-row"><label>شرح الشكوى</label><textarea id="m-cx-desc"></textarea></div>
+    <div class="form-row"><label>شرح الشكوى (إجباري)</label><textarea id="m-cx-desc"></textarea></div>
     <div class="form-row"><label>التاريخ</label><input type="date" id="m-cx-date" value="${S.today}"></div>
     <div class="form-row"><label>طريقة استلام الشكوى</label><select id="m-cx-channel">
       ${Object.keys(CHANNEL_LABEL).map(k=>`<option value="${k}">${CHANNEL_LABEL[k]}</option>`).join('')}
     </select></div>
+    ${cxSfFields({})}
     <button class="primary-btn" style="width:100%;justify-content:center;" id="m-save">تسجيل الشكوى</button>`);
   if(m.type==='editComplaint'){
     const c = S.complaints.find(x=>x.id===m.id);
@@ -8594,6 +8624,7 @@ function renderModal(){
     <div class="form-row"><label>طريقة استلام الشكوى</label><select id="m-cx-channel">
       ${Object.keys(CHANNEL_LABEL).map(k=>`<option value="${k}" ${c.channel===k?'selected':''}>${CHANNEL_LABEL[k]}</option>`).join('')}
     </select></div>
+    ${cxSfFields(c)}
     ${c.status==='resolved'?`<div class="form-row"><label>ملاحظات الحل</label><textarea id="m-cx-resolution">${esc(c.resolution_notes||'')}</textarea></div>`:''}
     <button class="primary-btn" style="width:100%;justify-content:center;" id="m-save">حفظ التعديل</button>`);
   }
@@ -8817,6 +8848,7 @@ function bindModalEvents(){
   if(S.modal && S.modal.type==='supplierDetail') bindMpSection();
   if(S.modal && S.modal.type==='wasteReport') bindWasteReport();
   if(S.modal && S.modal.type==='dailyReportView') bindDailyReportModal();
+  { const pz=document.getElementById('m-cx-paste'); if(pz){ pz.addEventListener('paste',()=>setTimeout(cxApplyPaste,50)); pz.addEventListener('change',cxApplyPaste); } }
   const saveBtn=document.getElementById('m-save');
   if(saveBtn) saveBtn.onclick=handleModalSave;
   const rejBtn=document.getElementById('m-reject'); if(rejBtn) rejBtn.onclick=rejectTaskRun;
@@ -9154,7 +9186,9 @@ async function handleModalSave(){
     const unit_code=document.getElementById('m-cx-unit').value.trim();
     const description=document.getElementById('m-cx-desc').value.trim();
     if(!unit_code||!description){ toast('استكمل رقم الوحدة والشرح',false); return; }
-    const row={ id:uid('cx'), unit_code, description, date:document.getElementById('m-cx-date').value, channel:document.getElementById('m-cx-channel').value, status:'pending', created_by:S.session.user.id };
+    const sf=cxSfValues();
+    if(sf.case_number && (S.complaints||[]).some(x=>x.case_number===sf.case_number)){ toast('الكيس ده ('+sf.case_number+') متسجل قبل كده',false); return; }
+    const row=Object.assign({ id:uid('cx'), unit_code, description, date:document.getElementById('m-cx-date').value, channel:document.getElementById('m-cx-channel').value, status:'pending', created_by:S.session.user.id }, sf);
     if(await dbInsert('complaints',[row])){ await loadComplaints(); S.modal=null; render(); toast('تم تسجيل الشكوى',true); }
   }
   else if(m.type==='resolveComplaint'){
@@ -9166,7 +9200,9 @@ async function handleModalSave(){
     const unit_code=document.getElementById('m-cx-unit').value.trim();
     const description=document.getElementById('m-cx-desc').value.trim();
     if(!unit_code||!description){ toast('استكمل رقم الوحدة والشرح',false); return; }
-    const patch = { unit_code, description, date:document.getElementById('m-cx-date').value, channel:document.getElementById('m-cx-channel').value };
+    const sf=cxSfValues();
+    if(sf.case_number && (S.complaints||[]).some(x=>x.case_number===sf.case_number && x.id!==m.id)){ toast('الكيس ده ('+sf.case_number+') متسجل قبل كده',false); return; }
+    const patch = Object.assign({ unit_code, description, date:document.getElementById('m-cx-date').value, channel:document.getElementById('m-cx-channel').value }, sf);
     const resolutionInput = document.getElementById('m-cx-resolution');
     if(resolutionInput) patch.resolution_notes = resolutionInput.value.trim();
     if(await dbUpdate('complaints', m.id, patch)){ await loadComplaints(); S.modal=null; render(); toast('تم حفظ التعديل',true); }
