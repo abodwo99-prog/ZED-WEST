@@ -6413,7 +6413,7 @@ function renderOpmLog(){
     return x.status==='approved'?{c:'var(--mint,#2a9d6f)',t:'✅ مطابق',s:`${esc(who)} اعتمد ${esc(kind)}.`}:{c:'var(--amber,#d98c00)',t:'↩️ رجّعه',s:`${esc(who)} رجّع ${esc(kind)} للتنفيذ.`}; };
   const days={}; rowsAll.forEach(x=>{ const k=String(x.decided_at||x.date).slice(0,10); (days[k]=days[k]||[]).push(x); });
   const cardFor=d=>opmCardHtml(d.kind,d.ref_id,esc(d.title||KL[d.kind]||d.kind),[ d.body?esc(d.body):'', `المهلة اللي كانت لمشرف OPM خلصت الساعة <b>${esc(T(d.due_at))}</b> (من ${agoMin(d.due_at)} دقيقة) ومخدش فيها قرار`, 'القرار دلوقتي لك ولـOPM' ].filter(Boolean),'مطابق — اتقفلت وبتتخصم','رفض وإعادة فتح');
-  return `<div class="card" style="margin-bottom:14px;">
+  return `${S.profile&&S.profile.role==='admin'?opmLeaveCard():''}<div class="card" style="margin-bottom:14px;">
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
       <div class="form-row" style="margin:0;"><label>المدة</label><select id="opl-days">${[1,3,7,14,30].map(n=>`<option value="${n}" ${L.days===n?'selected':''}>${n===1?'النهارده':'آخر '+n+' يوم'}</option>`).join('')}</select></div>
       <div class="form-row" style="margin:0;"><label>المشرف</label><select id="opl-sv"><option value="">الكل</option>${svs.map(u=>`<option value="${esc(u.id)}" ${L.sv===u.id?'selected':''}>${esc(plainName(u.id))}</option>`).join('')}</select></div>
@@ -6435,6 +6435,7 @@ function renderOpmLog(){
     return `<div class="card" style="margin-bottom:8px;padding:12px;border-inline-start:4px solid ${t.c};"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b style="color:${t.c};">${t.t}</b><span style="color:var(--text-dim);font-size:12px;">${esc(T(x.decided_at))}</span></div><div style="font-size:13px;margin-top:4px;line-height:1.9;">${t.s}</div>${x.note?`<div style="margin-top:4px;font-size:12.5px;background:var(--sand,#f3efe6);border-radius:8px;padding:6px 8px;">السبب: ${esc(x.note)}</div>`:''}${(x.kind==='task_reclosed'&&x.date===S.today)?opmExtBtn(x.ref_id,opmLogRef(x)||'مهمة'):''}${opmLogPhotos(x)}</div>`; }).join('')).join('') || '<div class="empty-state">مفيش قرارات في المدة دي.</div>'}`;
 }
 function bindOpmLog(){
+  bindOpmLeave();
   const g=id=>document.getElementById(id), L=S.opmlog;
   if(g('opl-days')) g('opl-days').onchange=()=>{ L.days=+g('opl-days').value||7; L.loaded=false; L.err=''; render(); };
   if(g('opl-sv')) g('opl-sv').onchange=()=>{ L.sv=g('opl-sv').value; render(); };
@@ -7501,7 +7502,6 @@ async function opmLeaveAct(kind, uid){
 function uid_(p){ return uid(p); }
 function renderUsers(){
   return `
-  ${S.profile&&S.profile.role==='admin'?opmLeaveCard():''}
   <div class="toolbar"><button class="primary-btn" id="add-user-btn">${ICON.plus()} إضافة مستخدم جديد</button><button class="ghost-btn" id="bulk-sv-btn">${ICON.users(14)} إضافة مشرفين HK SV دفعة واحدة</button>${(S.users||[]).filter(u=>!u.active&&u.id!==S.session.user.id).length?`<button class="ghost-btn danger" id="del-susp-btn">${ICON.trash()} حذف الموقوفين نهائيًا (${(S.users||[]).filter(u=>!u.active&&u.id!==S.session.user.id).length})</button>`:''}</div>
   <div class="tbl-wrap"><table><thead><tr><th>الاسم</th><th>الإيميل</th><th>الدور</th><th>الحالة</th><th>دخول QR</th><th></th></tr></thead><tbody>
   ${S.users.map(u=>{
@@ -7526,10 +7526,12 @@ function renderUsers(){
   }).join('')}
   </tbody></table></div>`;
 }
-function bindUsers(){
-  if(S.profile&&S.profile.role==='admin'&&!S._opmLeaveLoaded){ S._opmLeaveLoaded=true; loadOpmLeave().then(()=>{ if(S.tab==='users') render(); }); }
+function bindOpmLeave(){
+  if(S.profile&&S.profile.role==='admin'&&!S._opmLeaveLoaded){ S._opmLeaveLoaded=true; loadOpmLeave().then(()=>{ if(S.tab==='opmlog') render(); }); }
   document.querySelectorAll('[data-lv-start]').forEach(b=>b.onclick=()=>opmLeaveAct('start',b.dataset.lvStart));
   document.querySelectorAll('[data-lv-end]').forEach(b=>b.onclick=()=>opmLeaveAct('end',b.dataset.lvEnd));
+}
+function bindUsers(){
   document.getElementById('add-user-btn').onclick=()=>{ S.modal={type:'addUser'}; render(); };
   document.getElementById('bulk-sv-btn').onclick=()=>{ S.modal={type:'bulkSupervisors'}; render(); };
   const dsb=document.getElementById('del-susp-btn');
