@@ -5404,7 +5404,7 @@ function renderComplaints(){
       </div>
       <div style="display:flex;gap:6px;">
         ${_psv?'':`<button class="ghost-btn" data-edit-complaint="${c.id}">تعديل</button>`}
-        ${(!_psv&&c.status==='pending')?`<button class="ghost-btn" data-resolve-complaint="${c.id}">تسجيل الحل</button>`:''}
+        ${(c.status==='pending')?`<button class="ghost-btn" data-resolve-complaint="${c.id}">تسجيل الحل</button>`:''}
       </div>
     </div>
     <div style="white-space:pre-wrap;line-height:1.7;font-size:13.5px;">${esc(c.description)}</div>
