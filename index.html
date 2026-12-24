@@ -1705,7 +1705,7 @@ function tabsForRoleBase(role){
   if(role==='opm') return adminTabs; // نفس صلاحيات الإدارة بالظبط
   if(role==='fm_dispatcher') return [['orders','أوردرات الخدمة المدفوعة'],['deliveries','وحدات التسليم اليوم'],['pest','مكافحة الحشرات'],['complaints','الشكاوى']];
   if(role==='facade_sv') return [['facade','نظافة الواجهات'],['fscaff','السقالات'],['fverify','التحقق']];
-  if(role==='pest_sv') return [['pest','مكافحة الحشرات']];
+  if(role==='pest_sv') return [['pest','مكافحة الحشرات'],['complaints','الشكاوى']];
   if(role==='waste_sv') return [['waste','رفع المخلفات']];
   if(role==='supervisor') return [['today','قائمة اليوم'],['verify','التحقق من الهوية'],['violations','مخالفات العملاء']];
   if(role==='hk_manager') return [['home','الرئيسية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['violations','مخالفات العملاء'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة'],['tasks','المهمات المجدولة']];
@@ -5385,7 +5385,8 @@ function cxApplyPaste(){
 }
 function cxSfValues(){ const o={}; CX_SF_FIELDS.forEach(([k,l,id])=>{ const el=document.getElementById(id); o[k]=el? (el.value.trim()||null) : null; }); return o; }
 function renderComplaints(){
-  const list = S.complaints.filter(c=>!S.unitQ||fmUnitMatch(c.unit_code)).sort((a,b)=> a.date<b.date?1:-1);
+  const _psv = S.profile && S.profile.role==='pest_sv';
+  const list = S.complaints.filter(c=>(!_psv||c.created_by===S.session.user.id)&&(!S.unitQ||fmUnitMatch(c.unit_code))).sort((a,b)=> a.date<b.date?1:-1);
   const pending = list.filter(c=>c.status==='pending');
   return `
   <div class="toolbar"><button class="primary-btn" id="cx-add">${ICON.plus()} تسجيل شكوى جديدة</button></div>
@@ -5402,8 +5403,8 @@ function renderComplaints(){
         ${(c.category||c.service||c.priority||c.request_type||c.department||c.sf_status)?`<div style="color:var(--text-dim);font-size:11.5px;margin-top:2px;">${[c.request_type,c.department,c.service,c.category,c.priority&&('أولوية: '+c.priority),c.sf_status&&('SF: '+c.sf_status)].filter(Boolean).map(esc).join(' · ')}</div>`:''}
       </div>
       <div style="display:flex;gap:6px;">
-        <button class="ghost-btn" data-edit-complaint="${c.id}">تعديل</button>
-        ${c.status==='pending'?`<button class="ghost-btn" data-resolve-complaint="${c.id}">تسجيل الحل</button>`:''}
+        ${_psv?'':`<button class="ghost-btn" data-edit-complaint="${c.id}">تعديل</button>`}
+        ${(!_psv&&c.status==='pending')?`<button class="ghost-btn" data-resolve-complaint="${c.id}">تسجيل الحل</button>`:''}
       </div>
     </div>
     <div style="white-space:pre-wrap;line-height:1.7;font-size:13.5px;">${esc(c.description)}</div>
@@ -8606,16 +8607,16 @@ function renderModal(){
     <div class="form-row"><label>السبب (إلزامي)</label><textarea id="m-wr-reason"></textarea></div>
     <button class="primary-btn" style="width:100%;justify-content:center;" id="m-save">تأكيد</button>`);
   if(m.type==='addComplaint') return modalWrap('تسجيل شكوى جديدة', `
-    <div class="form-row" style="background:var(--amber-light);border-radius:10px;padding:10px 12px;"><label>📋 لصق ذكي من Sales Force</label>
+    ${(S.profile&&S.profile.role==='pest_sv')?'':`<div class="form-row" style="background:var(--amber-light);border-radius:10px;padding:10px 12px;"><label>📋 لصق ذكي من Sales Force</label>
       <textarea id="m-cx-paste" rows="4" placeholder="الصق هنا الـ Case كله وهيتعبّى الباقي لوحده..."></textarea>
-      <div style="font-size:11.5px;color:var(--text-dim);margin-top:4px;line-height:1.7;">بيتعبّى: رقم الوحدة والوصف والقناة وباقي البيانات. اسم العميل وموبايله وإيميله بيتجاهلوا ومبيتخزنوش.</div></div>
+      <div style="font-size:11.5px;color:var(--text-dim);margin-top:4px;line-height:1.7;">بيتعبّى: رقم الوحدة والوصف والقناة وباقي البيانات. اسم العميل وموبايله وإيميله بيتجاهلوا ومبيتخزنوش.</div></div>`}
     <div class="form-row"><label>رقم الوحدة</label><input id="m-cx-unit"></div>
     <div class="form-row"><label>شرح الشكوى (إجباري)</label><textarea id="m-cx-desc"></textarea></div>
     <div class="form-row"><label>التاريخ</label><input type="date" id="m-cx-date" value="${S.today}"></div>
     <div class="form-row"><label>طريقة استلام الشكوى</label><select id="m-cx-channel">
       ${Object.keys(CHANNEL_LABEL).map(k=>`<option value="${k}">${CHANNEL_LABEL[k]}</option>`).join('')}
     </select></div>
-    ${cxSfFields({})}
+    ${(S.profile&&S.profile.role==='pest_sv')?'':cxSfFields({})}
     <button class="primary-btn" style="width:100%;justify-content:center;" id="m-save">تسجيل الشكوى</button>`);
   if(m.type==='editComplaint'){
     const c = S.complaints.find(x=>x.id===m.id);
@@ -9441,7 +9442,7 @@ async function loadRoleData(){
   }
   if(isOpmSvR){ jobs.orders = loadOrdersRows(); jobs.pest = dbSelect('pest_control_requests'); jobs.facade = dbSelect('facade_works'); jobs.deliveries = loadDeliveriesRows(); jobs.unitNotes = dbSelect('unit_notes'); jobs.units = loadUnitsCached(); jobs.presence = dbSelect('daily_presence', { date: S.today }); }
   if(role==='facade_sv'){ jobs.facade = dbSelect('facade_works'); jobs.orders = loadOrdersRows(); }
-  if(role==='pest_sv') jobs.pest = dbSelect('pest_control_requests');
+  if(role==='pest_sv'){ jobs.pest = dbSelect('pest_control_requests'); jobs.complaints = dbSelect('complaints'); }
   if(role==='waste_sv') jobs.waste = dbSelect('waste_removal_jobs');
   if(isMgmt || role==='fm_dispatcher') jobs.complaints = dbSelect('complaints');
   if(isMgmt){
