@@ -1315,7 +1315,7 @@ function esc(s){ return (s||'').toString().replace(/[&<>"']/g, c=>({'&':'&amp;',
 /* ============================= DB HELPERS ============================= */
 const DB_COLS={
   paid_service_orders:'id,order_no,order_type,scheduled_date,scheduled_time,client_info,status,assigned_supervisor_id,opm_notes,created_by,assigned_by,created_at,updated_at,unit_code,postpone_reason,price,payment_status,approval_status,extra_reason,approved_by,approved_at,cancel_reason,has_pay_photo,free_status,free_reason,free_note,csat_score,csat_q1,csat_q2,csat_q3,csat_q4,csat_q5,csat_q6,csat_avg,csat_comment,csat_by,csat_at',
-  pest_control_requests:'id,unit_code,service_type,scheduled_date,scheduled_time,status,assigned_supervisor_id,notes,created_by,created_at,updated_at,price,payment_status,has_pay_photo',
+  pest_control_requests:'id,unit_code,service_type,scheduled_date,scheduled_time,status,assigned_supervisor_id,notes,created_by,created_at,updated_at,price,payment_status,has_pay_photo,free_status,free_reason,free_note',
   supplier_invoices:'id,supplier_id,amount,discount,invoice_date,status,created_by,created_at,paid_at,phase,has_photo,invoice_no',
   suppliers:'id,name,category,service_description,budget,created_by,created_at,has_contract',
   unit_notes:'id,delivery_unit_id,note,created_by,created_at,has_photo',
@@ -1324,7 +1324,7 @@ const DB_COLS={
 const DB_COLS_FALLBACK={ supplier_invoices:'id,supplier_id,amount,discount,invoice_date,status,created_by,created_at,paid_at,phase,has_photo', paid_service_orders:'id,order_type,scheduled_date,scheduled_time,client_info,status,assigned_supervisor_id,opm_notes,created_by,assigned_by,created_at,updated_at,unit_code,postpone_reason,price,payment_status,approval_status,extra_reason,approved_by,approved_at,cancel_reason,has_pay_photo' };
 async function dbSelect(table, filters){
   const run=cols=>{ let q = sb.from(table).select(cols); if(filters) Object.keys(filters).forEach(k=>{ q = q.eq(k, filters[k]); }); return q; };
-  let cols0=DB_COLS[table]||'*'; if(table==='pest_control_requests' && S.profile && S.profile.role==='pest_sv') cols0=cols0.replace(/,(price|payment_status|has_pay_photo)\b/g,'');   // مشرف المكافحة ما يشوفش الأسعار
+  let cols0=DB_COLS[table]||'*'; if(table==='pest_control_requests' && S.profile && S.profile.role==='pest_sv') cols0=cols0.replace(/,(price|payment_status|has_pay_photo|free_status|free_reason|free_note)\b/g,'');   // مشرف المكافحة ما يشوفش الأسعار
   let {data,error} = await run(cols0);
   if(error && DB_COLS_FALLBACK[table] && /csat_|column/i.test(error.message||'')){ ({data,error} = await run(DB_COLS_FALLBACK[table])); }   // لو SQL الـ CSAT لسه ما اتشغلش
   if(error){ console.error(table, error); if(error.code!=='ZW_OFFLINE') toast('تعذّر تحديث بيانات "'+table+'" — '+error.message, false); return null; }
@@ -4558,21 +4558,21 @@ function payOptsHtml(cur){
     : (cur==='free' ? '<option value="free" selected>خدمة مجانية</option>' : '<option value="free_req">خدمة مجانية — تحتاج موافقة الأدمن</option>');
   return `<option value="unpaid" ${cur!=='paid'&&cur!=='free'?'selected':''}>غير مدفوع</option><option value="paid" ${cur==='paid'?'selected':''}>مدفوع</option>${freeOpt}`;
 }
-function payFreeBoxHtml(o){
+function payFreeBoxHtml(o,pfx){ pfx=pfx||'ord';
   const txt=(o&&(o.free_note||o.free_reason))||'';
-  return `<div class="form-row" id="m-ord-free-box" style="display:none;"><label id="m-ord-free-lbl"></label><textarea id="m-ord-free-text">${esc(txt)}</textarea></div>`;
+  return `<div class="form-row" id="m-${pfx}-free-box" style="display:none;"><label id="m-${pfx}-free-lbl"></label><textarea id="m-${pfx}-free-text">${esc(txt)}</textarea></div>`;
 }
-function payFreeBind(){
-  const sel=document.getElementById('m-ord-payment'), box=document.getElementById('m-ord-free-box'), lbl=document.getElementById('m-ord-free-lbl');
+function payFreeBind(pfx){ pfx=pfx||'ord';
+  const sel=document.getElementById('m-'+pfx+'-payment'), box=document.getElementById('m-'+pfx+'-free-box'), lbl=document.getElementById('m-'+pfx+'-free-lbl');
   if(!sel||!box||!lbl) return;
   const upd=()=>{ const v=sel.value; box.style.display=(v==='free'||v==='free_req')?'':'none';
     lbl.textContent = v==='free' ? (isAdminRole()?'شرح الخدمة المجانية (إجباري)':'الخدمة المجانية معتمدة من الأدمن') : 'سبب طلب الخدمة المجانية (إجباري — هيوصل للأدمن للموافقة)';
-    const t=document.getElementById('m-ord-free-text'); if(t) t.disabled=(v==='free'&&!isAdminRole()); };
+    const t=document.getElementById('m-'+pfx+'-free-text'); if(t) t.disabled=(v==='free'&&!isAdminRole()); };
   sel.addEventListener('change',upd); upd();
 }
 // بيرجّع حقول الدفع للحفظ، أو {err} لو الشرح ناقص
-function payFieldsFromForm(prev){
-  const v=document.getElementById('m-ord-payment').value, t=((document.getElementById('m-ord-free-text')||{}).value||'').trim();
+function payFieldsFromForm(prev,pfx){ pfx=pfx||'ord';
+  const v=document.getElementById('m-'+pfx+'-payment').value, t=((document.getElementById('m-'+pfx+'-free-text')||{}).value||'').trim();
   if(v==='free'){
     if(!isAdminRole()) return {};
     if(!t) return {err:'اكتب شرح الخدمة المجانية'};
@@ -4686,7 +4686,8 @@ function pestFormHtml(v,edit){
     <div id="pest-price-msg" style="font-size:12px;margin:-4px 0 10px;"></div>
     <div class="form-row"><label>التاريخ</label><input type="date" id="m-pest-date" value="${esc(v.scheduled_date||S.today)}"></div>
     <div class="form-row"><label>الميعاد</label>${time12Input('m-pest-time', v.scheduled_time||'')}</div>
-    <div class="form-row"><label>حالة الدفع</label><select id="m-pest-payment"><option value="unpaid" ${v.payment_status!=='paid'?'selected':''}>غير مدفوع</option><option value="paid" ${v.payment_status==='paid'?'selected':''}>مدفوع</option></select></div>
+    <div class="form-row"><label>حالة الدفع</label><select id="m-pest-payment">${payOptsHtml(v.payment_status)}</select></div>
+    ${payFreeBoxHtml(v,'pest')}
     ${edit?'':`<label class="ghost-btn file-btn" style="display:block;text-align:center;margin-bottom:6px;">${ICON.camera(13)} إثبات الدفع (اختياري)<input type="file" accept="image/*" id="cf-photo"></label>
     <img id="cf-photo-preview" class="photo-preview" style="display:none;max-height:100px;margin-bottom:6px;">`}
     <button class="primary-btn" style="width:100%;justify-content:center;" id="m-save">${edit?'حفظ التعديل':'إنشاء الطلب'}</button>`;
@@ -4704,7 +4705,15 @@ function renderPestOld(){
   const canDel = role==='admin'||role==='opm';
   const noMoney = role==='pest_sv';
   const list = S.pest.filter(p=>!S.unitQ||fmUnitMatch(p.unit_code)).sort((a,b)=> a.scheduled_date < b.scheduled_date ? 1 : -1);
+  const _fp = isAdminRole() ? S.pest.filter(p=>p.free_status==='pending') : [];
+  const _fpHtml = _fp.length ? `<div class="card" style="margin-bottom:14px;border-color:var(--amber);background:var(--amber-light);">
+    <h3 style="margin:0 0 8px;font-size:14px;color:var(--amber);">طلبات خدمة مجانية (مكافحة) بانتظار موافقتك (${_fp.length})</h3>
+    ${_fp.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px dashed var(--line);">
+      <div style="font-size:13px;"><b>${esc(p.unit_code||'-')}</b> — ${PEST_TYPE_LABEL[p.service_type]||p.service_type} — ${p.scheduled_date}<div style="font-size:12px;color:var(--text-dim);">السبب: ${esc(p.free_reason||'-')}</div></div>
+      <div style="display:flex;gap:6px;"><button class="primary-btn" data-pfree-approve="${p.id}">${ICON.check(13)} موافقة</button><button class="ghost-btn danger" data-pfree-reject="${p.id}">رفض</button></div></div>`).join('')}
+  </div>` : '';
   return `
+  ${_fpHtml}
   <div class="toolbar">${canCreate?`<button class="primary-btn" id="pest-add">${ICON.plus()} طلب جديد</button>`:''}</div>
   <div class="tbl-wrap"><table><thead><tr><th>كود الوحدة</th><th>نوع الخدمة</th>${noMoney?'':'<th>السعر</th><th>الدفع</th>'}<th>التاريخ</th><th>الميعاد</th><th>الحالة</th><th></th></tr></thead><tbody>
   ${list.length? list.map(p=>{
@@ -4713,10 +4722,14 @@ function renderPestOld(){
     return `<tr>
       <td>${esc(p.unit_code)}</td><td>${PEST_TYPE_LABEL[p.service_type]||p.service_type}</td>
       ${noMoney?'':`<td>${p.price!=null? (+p.price).toLocaleString('en-US')+' ج.م' : (p.service_type==='specialized_spray'?'بعد المعاينة':'-')}</td>
-      <td>${canManage? `<select data-pest-payment="${p.id}">
-        <option value="unpaid" ${p.payment_status!=='paid'?'selected':''}>غير مدفوع</option>
+      <td>${(canManage&&(p.payment_status!=='free'||isAdminRole()))? `<select data-pest-payment="${p.id}">
+        <option value="unpaid" ${p.payment_status!=='paid'&&p.payment_status!=='free'?'selected':''}>غير مدفوع</option>
         <option value="paid" ${p.payment_status==='paid'?'selected':''}>مدفوع</option>
-      </select>${p.has_pay_photo?`<div><button class="ghost-btn" style="margin-top:4px;padding:3px 8px;font-size:11px;" data-view-photo="pest|${p.id}">🧾 إثبات الدفع</button></div>`:''}` : (PAYMENT_STATUS_LABEL[p.payment_status]||'غير مدفوع')}</td>`}
+        ${(isAdminRole()||p.payment_status==='free')?`<option value="free" ${p.payment_status==='free'?'selected':''}>خدمة مجانية</option>`:''}
+      </select>${p.has_pay_photo?`<div><button class="ghost-btn" style="margin-top:4px;padding:3px 8px;font-size:11px;" data-view-photo="pest|${p.id}">🧾 إثبات الدفع</button></div>`:''}` : (PAYMENT_STATUS_LABEL[p.payment_status]||'غير مدفوع')}
+      ${p.payment_status==='free'&&p.free_note?`<div style="font-size:11px;color:var(--text-dim);max-width:160px;">${esc(p.free_note)}</div>`:''}
+      ${p.free_status==='pending'?`<div style="font-size:11px;color:var(--amber);font-weight:700;">طلب مجاني بانتظار موافقة الأدمن</div>`:''}
+      ${p.free_status==='rejected'?`<div style="font-size:11px;color:var(--coral);">طلب المجاني اترفض</div>`:''}</td>`}
       <td>${p.scheduled_date}</td><td>${fmt12(p.scheduled_time,'-')}</td>
       <td>${canChangeStatus? `<select data-pest-status="${p.id}">
         <option value="scheduled" ${p.status==='scheduled'?'selected':''}>مجدولة</option>
@@ -4731,7 +4744,19 @@ function renderPestOld(){
 function bindPestOld(){
   const add=document.getElementById('pest-add'); if(add) add.onclick=()=>{ S.modal={type:'addPest'}; render(); };
   document.querySelectorAll('[data-pest-status]').forEach(sel=>sel.onchange=async ()=>{ await dbUpdate('pest_control_requests', sel.dataset.pestStatus, {status:sel.value}); await loadPest(); render(); toast('تم التحديث',true); });
-  document.querySelectorAll('[data-pest-payment]').forEach(sel=>sel.onchange=async ()=>{ await dbUpdate('pest_control_requests', sel.dataset.pestPayment, {payment_status:sel.value}); await loadPest(); render(); toast('تم تحديث حالة الدفع',true); });
+  document.querySelectorAll('[data-pfree-approve]').forEach(b=>b.onclick=async ()=>{
+    const note=(prompt('اكتب شرح الموافقة على الخدمة المجانية (إجباري):')||'').trim(); if(!note){ toast('لازم شرح',false); return; }
+    b.disabled=true;
+    if(await dbUpdate('pest_control_requests', b.dataset.pfreeApprove, { payment_status:'free', free_note:note })){ await loadPest(); render(); toast('تمت الموافقة على الخدمة المجانية',true); } else b.disabled=false;
+  });
+  document.querySelectorAll('[data-pfree-reject]').forEach(b=>b.onclick=async ()=>{
+    if(!confirm('رفض طلب الخدمة المجانية؟')) return; b.disabled=true;
+    if(await dbUpdate('pest_control_requests', b.dataset.pfreeReject, { free_status:'rejected' })){ await loadPest(); render(); toast('تم رفض الطلب',true); } else b.disabled=false;
+  });
+  document.querySelectorAll('[data-pest-payment]').forEach(sel=>sel.onchange=async ()=>{ const _p=(S.pest||[]).find(x=>x.id===sel.dataset.pestPayment); let _patch={payment_status:sel.value};
+    if(sel.value==='free'){ const note=(prompt('اكتب شرح الخدمة المجانية (إجباري):')||'').trim(); if(!note){ toast('لازم شرح للخدمة المجانية',false); render(); return; } _patch={payment_status:'free', free_note:note}; }
+    else if(_p&&_p.payment_status==='free') _patch.free_status=null;
+    await dbUpdate('pest_control_requests', sel.dataset.pestPayment, _patch); await loadPest(); render(); toast('تم تحديث حالة الدفع',true); });
   document.querySelectorAll('[data-pest-edit]').forEach(b=>b.onclick=()=>{ S.modal={type:'editPest', id:b.dataset.pestEdit}; render(); });
   document.querySelectorAll('[data-pest-del]').forEach(b=>b.onclick=async ()=>{ await dbDelete('pest_control_requests', b.dataset.pestDel); await loadPest(); render(); toast('تم الحذف',true); });
 }
@@ -8911,6 +8936,7 @@ function bindModalEvents(){
   if(S.modal && S.modal.type==='wasteReport') bindWasteReport();
   if(S.modal && S.modal.type==='dailyReportView') bindDailyReportModal();
   if(S.modal && (S.modal.type==='addOrder'||S.modal.type==='editOrder')) payFreeBind();
+  if(S.modal && (S.modal.type==='addPest'||S.modal.type==='editPest')) payFreeBind('pest');
   { const pz=document.getElementById('m-cx-paste'); if(pz){ pz.addEventListener('paste',()=>setTimeout(cxApplyPaste,50)); pz.addEventListener('change',cxApplyPaste); } }
   const saveBtn=document.getElementById('m-save');
   if(saveBtn) saveBtn.onclick=handleModalSave;
@@ -9173,7 +9199,8 @@ async function handleModalSave(){
     if(!unit_code){ toast('اكتب كود الوحدة',false); return; }
     const pest_service_type = document.getElementById('m-pest-type').value;
     const pest_price = await pestResolvePrice(pest_service_type, unit_code, document.getElementById('m-pest-price').value);
-    const row={ id:uid('pest'), unit_code, service_type:pest_service_type, scheduled_date:document.getElementById('m-pest-date').value, scheduled_time:document.getElementById('m-pest-time').value, status:'scheduled', price:pest_price, payment_status:document.getElementById('m-pest-payment').value, payment_photo:pendingPhoto, created_by:S.session.user.id };
+    const row={ id:uid('pest'), unit_code, service_type:pest_service_type, scheduled_date:document.getElementById('m-pest-date').value, scheduled_time:document.getElementById('m-pest-time').value, status:'scheduled', price:pest_price, payment_photo:pendingPhoto, created_by:S.session.user.id };
+    { const pf=payFieldsFromForm(null,'pest'); if(pf.err){ toast(pf.err,false); return; } Object.assign(row, pf.payment_status?pf:{payment_status:'unpaid'}); }
     if(await dbInsert('pest_control_requests',[row])){ pendingPhoto=null; await loadPest(); S.modal=null; render(); toast('تم إنشاء الطلب',true); }
   }
   else if(m.type==='editPest'){
@@ -9182,7 +9209,7 @@ async function handleModalSave(){
     const type=document.getElementById('m-pest-type').value;
     const price=await pestResolvePrice(type, unit_code, document.getElementById('m-pest-price').value);
     const patch={ unit_code, service_type:type, scheduled_date:document.getElementById('m-pest-date').value, scheduled_time:document.getElementById('m-pest-time').value, price };
-    if(S.profile.role==='admin'||S.profile.role==='opm') patch.payment_status=document.getElementById('m-pest-payment').value;
+    if(S.profile.role==='admin'||S.profile.role==='opm'){ const prevP=(S.pest||[]).find(x=>x.id===m.id); const pf=payFieldsFromForm(prevP,'pest'); if(pf.err){ toast(pf.err,false); return; } Object.assign(patch,pf); }
     if(await dbUpdate('pest_control_requests', m.id, patch)){ await loadPest(); S.modal=null; render(); toast('تم تعديل الطلب',true); }
   }
   else if(m.type==='assignPest'){
