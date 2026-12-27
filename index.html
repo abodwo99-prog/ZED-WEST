@@ -623,6 +623,11 @@ html[data-theme="light"] .service-card .ring{background:conic-gradient(var(--c) 
 .sc-ic{display:inline-flex;vertical-align:middle;margin-inline-end:6px;opacity:.7;}
 .sc-chip{display:inline-block;margin-top:9px;font-size:11px;padding:3px 11px;border-radius:99px;font-weight:500;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c);border:1px solid color-mix(in srgb,var(--c) 32%,transparent);}
 @media(min-width:821px){ .stat-row{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));} }
+/* شاشات الكمبيوتر: القوايم الطويلة من الكروت بتتوزع على أعمدة جنب بعض (ترتيب البنود زي ما هو) */
+@media screen and (min-width:1000px){
+  .wide-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:12px;align-items:start;margin-bottom:10px;}
+  .wide-grid>.card{margin:0 !important;min-width:0;overflow-wrap:anywhere;}
+}
 @media(max-width:820px){ .service-card .ring{width:68px;height:68px;} .service-card .ring-in{width:54px;height:54px;} .service-card .num{font-size:15px;} .stat.service-card{padding:14px 10px;} }
 
 /* calm blue for big buttons, progress bars and chart bars (orange stays for small accents) */
@@ -3009,6 +3014,8 @@ function render(){
   bindMobileNav();
   bindNotifGate();
   enhanceTables();
+  enhanceWideLists();
+  enhanceWideLists();
   document.body.style.overflow = notifGateNeeded() ? 'hidden' : '';
   if(S.tab==='home') drawHomeCharts();
   glassFx(tabChanged);
@@ -9946,6 +9953,19 @@ function bindMobileNav(){
   const dl=document.getElementById('drawer-logout'); if(dl) dl.onclick=doSignOut;
 }
 // الجداول على الموبايل بتتحول لكروت: كل خلية ليها عنوانها
+// قوايم الكروت الطويلة (4 كروت ورا بعض أو أكتر) بتتحط في شبكة أعمدة على شاشة الكمبيوتر. الترتيب والمحتوى زي ما هم، والتنسيق من CSS بس
+function enhanceWideLists(){
+  try{
+    const body=document.getElementById('tab-body'); if(!body) return;
+    const parents=new Set(); body.querySelectorAll(':scope .card').forEach(c=>{ const p=c.parentElement; if(p && !p.classList.contains('wide-grid') && !p.closest('.card,.tbl-wrap,table')) parents.add(p); });
+    const plain=c=>c.classList.contains('card') && !c.querySelector('canvas,iframe,input,select,textarea,table,.tbl-wrap,svg[data-chart]') && !c.style.maxWidth && !c.style.gridColumn;
+    parents.forEach(par=>{
+      let run=[]; const flush=()=>{ if(run.length>=4){ const w=document.createElement('div'); w.className='wide-grid'; par.insertBefore(w,run[0]); run.forEach(x=>w.appendChild(x)); } run=[]; };
+      Array.from(par.children).forEach(ch=>{ if(plain(ch)) run.push(ch); else flush(); });
+      flush();
+    });
+  }catch(e){}
+}
 function enhanceTables(){
   document.querySelectorAll('.tbl-wrap table').forEach(t=>{
     const heads=Array.from(t.querySelectorAll('thead th')).map(th=>th.textContent.trim());
