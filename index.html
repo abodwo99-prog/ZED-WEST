@@ -2066,13 +2066,39 @@ function fvRepCardHtml(){
 function fvAdm(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'; }
 function fvCairoMin(){ const p=new Intl.DateTimeFormat('en-GB',{ timeZone:'Africa/Cairo', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date()); const g=k=>+(p.find(x=>x.type===k)||{}).value||0; return (g('hour')%24)*60+g('minute'); }
 const FV_ENROL_CUTOFF_MIN=10*60; // تسجيل الوجوه الصباحي بيقفل 10:00 ص بتوقيت القاهرة (الأدمن وOPM مستثنيين)
-function fvEnrolOpen(){ return fvAdm() || fvCairoMin()<FV_ENROL_CUTOFF_MIN; }
+function fvReopened(shift){ const me=S.session&&S.session.user&&S.session.user.id; return !!((S.verify&&S.verify.reopen)||[]).some(r=>r.user_id===me&&r.shift===shift&&r.day===S.today); }
+function fvEnrolOpen(){ return fvAdm() || fvCairoMin()<FV_ENROL_CUTOFF_MIN || fvReopened('am'); }
 /* الوردية المسائية: جلسة منفصلة كل يوم id = التاريخ_pm، السنيور بيصوّر المشرفين والعمال (المرجع المسائي) ويقفل 6 مساءً */
 const FV_PM_CUTOFF_MIN=18*60;
-function fvPmOpen(){ return fvAdm() || fvCairoMin()<FV_PM_CUTOFF_MIN; }
+function fvPmOpen(){ return fvAdm() || fvCairoMin()<FV_PM_CUTOFF_MIN || fvReopened('pm'); }
 function fvIsSenior(){ return !!(S.profile&&S.profile.role==='hk_senior_supervisor'); }
 function fvShift(){ return fvIsSenior()?'pm':((S.verify&&S.verify.shift)||'am'); }
 function fvSid(){ return S.today+(fvShift()==='pm'?'_pm':''); }
+function fvReopenCardHtml(shift){
+  if(!fvAdm()) return '';
+  const role = shift==='pm' ? 'hk_senior_supervisor' : 'supervisor';
+  const users=(S.users||[]).filter(u=>u.role===role&&u.active);
+  const opened=(S.verify.reopen||[]).filter(r=>r.shift===shift);
+  const nm=id=>{ const u=(S.users||[]).find(x=>x.id===id); return u?esc(u.full_name||u.email||''):'-'; };
+  const cut = shift==='pm' ? '6 م' : '10 ص';
+  return `<div class="card" style="margin-bottom:14px;"><div style="font-weight:900;margin-bottom:4px;">⏰ فتح التسجيل بعد الساعة ${cut} لـ${shift==='pm'?'سنيور':'مشرف'} معيّن</div>
+    <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;">لو وقت التسجيل قفل وهو لسه مصورش، تقدر تفتحه له هو بس لليوم ده. التسجيل لباقي المشرفين يفضل مقفول.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><select id="fv-ro-sel" style="min-width:180px;"><option value="">اختار ${shift==='pm'?'السنيور':'المشرف'}...</option>${users.filter(u=>!opened.some(r=>r.user_id===u.id)).map(u=>`<option value="${u.id}">${esc(u.full_name||u.email||'')}</option>`).join('')}</select>
+    <button class="primary-btn" id="fv-ro-open" data-fv-ro-shift="${shift}">فتح التسجيل له</button></div>
+    ${opened.length?`<div style="margin-top:10px;font-size:13px;">${opened.map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed var(--line);"><span>✅ مفتوح لـ <b>${nm(r.user_id)}</b></span><button class="ghost-btn danger" data-fv-ro-close="${r.user_id}|${shift}">قفل</button></div>`).join('')}</div>`:''}</div>`;
+}
+async function fvReopenAct(kind,uid_,shift){
+  if(kind==='open'){
+    const { error } = await sb.from('verify_reopen').insert({ day:S.today, user_id:uid_, shift, created_by:S.session.user.id });
+    if(error){ toast('تعذّر الفتح: '+error.message,false); return; }
+    toast('اتفتح التسجيل له لليوم ده',true);
+  } else {
+    const { error } = await sb.from('verify_reopen').delete().eq('day',S.today).eq('user_id',uid_).eq('shift',shift);
+    if(error){ toast('تعذّر القفل: '+error.message,false); return; }
+    toast('اتقفل التسجيل له',true);
+  }
+  S.verify.reopenAt=0; try{ await loadVerify(); }catch(e){} render();
+}
 function fvStaff(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'||r==='hk_manager'; }
 function fvMyCheck(){ const v=S.verify; if(!S.session||!v.session) return null; return (v.checks||[]).find(c=>c.supervisor_id===S.session.user.id)||null; }
 function fvLeftMs(){ const d=S.verify.session&&S.verify.session.call_deadline; return d? new Date(d).getTime()-Date.now() : 0; }
@@ -2099,8 +2125,9 @@ async function loadVerify(isTick){
     const f=await q(()=>qf);
     if(f){ faces=f; v.facesAt=Date.now(); }
   } else if(!session){ faces=[]; }
+  if(!isTick || Date.now()-(v.reopenAt||0)>60000){ const ro=await q(()=>sb.from('verify_reopen').select('day,user_id,shift').eq('day',S.today)); if(ro){ v.reopen=ro; v.reopenAt=Date.now(); } }
   v.zone=zone; v.session=session; v.checks=checks||[]; v.faces=faces; v.loaded=true;
-  const sig=JSON.stringify([session&&[session.status,session.call_deadline,session.workers_count,session.supervisors_count],v.checks.map(c=>[c.id,c.status,c.worker_count]),faces.length,zone&&[zone.lat,zone.lng,zone.radius_m]]);
+  const sig=JSON.stringify([(v.reopen||[]).map(r=>r.user_id+r.shift), session&&[session.status,session.call_deadline,session.workers_count,session.supervisors_count],v.checks.map(c=>[c.id,c.status,c.worker_count]),faces.length,zone&&[zone.lat,zone.lng,zone.radius_m]]);
   const changed=sig!==v.sig; v.sig=sig; return changed;
 }
 let fvTickBusy=false, fvSecs=0;
@@ -2611,6 +2638,7 @@ function renderVerify(){
   h+=`<div class="card" style="margin-bottom:14px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div><div style="font-weight:900;">التحقق من الهوية${fvShift()==='pm'?' (المسائية)':''} — ${esc(S.today)}</div><div style="font-size:13px;margin-top:2px;">${ses? stLabel[ses.status] : (fvShift()==='pm'?'لم يبدأ تصوير الوردية المسائية':'لم يبدأ تسجيل الوجوه الصباحية')}${ses&&ses.status==='calling'?` · المتبقي <b data-fvleft>${fvFmtLeft(fvLeftMs())}</b>`:''}</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">${fvAdm()&&ses&&['enrolled','closed'].includes(ses.status)?`<button class="primary-btn" id="fv-call">🔔 ${ses.status==='closed'?'بدء تحقق جديد':'بدء النداء'}</button>`:''}${fvAdm()&&ses&&ses.status==='calling'&&fvLeftMs()<=0?`<button class="primary-btn" id="fv-run">تشغيل المطابقة الآن</button>`:''}</div></div>
     <div class="stat-row" style="margin-top:12px;"><div class="stat blue"><div class="num">${wF.length}</div><div class="lbl">${fvShift()==='pm'?'وجوه العمال المسائية':'وجوه العمالة الصباحية'}</div></div><div class="stat blue"><div class="num">${wF.filter(f=>f.gender==='m').length}</div><div class="lbl">ولاد</div></div><div class="stat coral"><div class="num">${wF.filter(f=>f.gender==='f').length}</div><div class="lbl">بنات</div></div><div class="stat mint"><div class="num">${sF.length}</div><div class="lbl">وجوه المشرفين</div></div></div>${note}</div>`;
+  h+=fvReopenCardHtml(fvShift());
   if(mgr&&fvShift()==='pm'){ h+=fvPmPanelHtml(); }
   else if(mgr){
     const sups=(S.users||[]).filter(u=>u.role==='supervisor'&&u.active);
@@ -2642,6 +2670,8 @@ function bindVerify(){
   if(b('fv-enrol-sup')) b('fv-enrol-sup').onclick=()=>fvEnrolScan('supervisor');
   if(b('fv-enrol-sup-add')) b('fv-enrol-sup-add').onclick=()=>fvEnrolScan('supervisor',true);
   if(b('fv-sup-start')) b('fv-sup-start').onclick=fvSupStart;
+  if(b('fv-ro-open')) b('fv-ro-open').onclick=()=>{ const u=b('fv-ro-sel').value; if(!u){ toast('اختار الأول',false); return; } fvReopenAct('open',u,b('fv-ro-open').dataset.fvRoShift); };
+  document.querySelectorAll('[data-fv-ro-close]').forEach(x=>x.onclick=()=>{ const [u,sh]=x.dataset.fvRoClose.split('|'); fvReopenAct('close',u,sh); });
   document.querySelectorAll('[data-fv-shift]').forEach(x=>x.onclick=async()=>{ S.verify.shift=x.dataset.fvShift; S.verify.facesAt=0; try{ await loadVerify(); }catch(e){} render(); });
   if(b('fv-pm-sup')) b('fv-pm-sup').onclick=()=>fvPmEnrol('supervisor',false);
   if(b('fv-pm-sup-add')) b('fv-pm-sup-add').onclick=()=>fvPmEnrol('supervisor',true);
