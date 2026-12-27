@@ -3059,7 +3059,6 @@ function render(){
   bindMobileNav();
   bindNotifGate();
   enhanceTables();
-  enhanceWideLists();
   document.body.style.overflow = notifGateNeeded() ? 'hidden' : '';
   if(S.tab==='home') drawHomeCharts();
   glassFx(tabChanged);
@@ -3250,7 +3249,7 @@ function bindGlobalEvents(){
 }
 
 /* ============================= TAB DISPATCH ============================= */
-const COLS_TABS=new Set(['verify','zones','pest','facade','waste','violations']);
+const COLS_TABS=new Set(['zones']);
 function renderTabBody(){ const inner=renderTabBodyInner(); return fmUnitBar()+apSubnav()+(COLS_TABS.has(S.tab)?'<div class="cols">'+inner+'</div>':inner); }
 function renderTabBodyInner(){
   switch(S.tab){
@@ -5294,11 +5293,7 @@ function renderTasksAdmin(){
   return `
   <div class="toolbar"><button class="primary-btn" id="tl-add">${ICON.plus()} قائمة مهام جديدة</button><button class="ghost-btn" id="tl-qr-sheet">${ICON.printer(14)} طباعة QR</button></div>
   <p style="font-size:12.5px;color:var(--text-dim);margin:0 0 14px;line-height:1.8;">كل قائمة بتنزل أوتوماتيك حسب تكرارها (يومي / أسبوعي / شهري) للمشرفين الحاضرين في الوردية اللي بتحددها (من غير تعيين لحد)، وبعد ما المشرف يأكد الانتهاء المشرف الأول بيعتمدها بمسح كود الـ QR بتاعها.</p>
-  ${lists.length? (()=>{
-    const card=l=>`<div class="card" data-tl-drawer="${l.id}" style="margin-bottom:8px;padding:12px 14px;cursor:pointer;${l.active===false?'opacity:.65;':''}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">${taskAdminParts(l).sum}<span style="color:var(--mint);font-weight:800;">فتح ›</span></div></div>`;
-    const grp=[['morning','☀️ الصباحية',l=>l.shift==='morning'],['evening','🌙 المسائية',l=>l.shift==='evening'],['other','🔁 الاتنين / غير محدد',l=>l.shift!=='morning'&&l.shift!=='evening']];
-    return `<div class="grp-cols">${grp.map(([k,t,f])=>{ const ls=lists.filter(f); if(!ls.length) return ''; return `<div class="grp-col"><div class="grp-head">${t}<span>${ls.length} قايمة</span></div>${ls.map(card).join('')}</div>`; }).join('')}</div>`;
-  })() : `<div class="empty-state"><span class="em">📋</span>لسه مفيش قوائم مهام — دوس "قائمة مهام جديدة"</div>`}
+  ${lists.length? lists.map(l=>`<div class="card" data-tl-drawer="${l.id}" style="margin-bottom:8px;padding:12px 14px;cursor:pointer;${l.active===false?'opacity:.65;':''}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">${taskAdminParts(l).sum}<span style="color:var(--mint);font-weight:800;">فتح ›</span></div></div>`).join('') : `<div class="empty-state"><span class="em">📋</span>لسه مفيش قوائم مهام — دوس "قائمة مهام جديدة"</div>`}
   ${(()=>{ const d=S.drawer; if(!d||d.kind!=='tasklist') return ''; const l=lists.find(x=>x.id===d.id); if(!l) return ''; return drawerHtml(esc(l.name), `<div>${taskAdminParts(l).body}</div>`); })()}`;
 }
 async function addTaskItems(listId, names){
