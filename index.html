@@ -623,6 +623,26 @@ html[data-theme="light"] .service-card .ring{background:conic-gradient(var(--c) 
 .sc-ic{display:inline-flex;vertical-align:middle;margin-inline-end:6px;opacity:.7;}
 .sc-chip{display:inline-block;margin-top:9px;font-size:11px;padding:3px 11px;border-radius:99px;font-weight:500;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c);border:1px solid color-mix(in srgb,var(--c) 32%,transparent);}
 @media(min-width:821px){ .stat-row{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));} }
+/* شاشات الكمبيوتر: القوايم الطويلة من الكروت بتتوزع على أعمدة جنب بعض (ترتيب البنود زي ما هو) */
+@media screen and (min-width:1000px){
+  .wide-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:12px;align-items:start;margin-bottom:10px;}
+  .wide-grid>.card{margin:0 !important;min-width:0;overflow-wrap:anywhere;}
+  /* شاشات الكروت المتعددة: الكروت جنب بعض، وأي حاجة تانية (أزرار/فلاتر/جداول) بعرض الصف كله */
+  .cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;align-items:start;}
+  .cols>*{min-width:0;}
+  .cols>*:not(.card){grid-column:1/-1;}
+  .cols>.card{margin:0 !important;overflow-wrap:anywhere;}
+  .cols>.card:has(.tbl-wrap),.cols>.card:has(table){grid-column:1/-1;}
+  /* أعمدة ثابتة: كل مجموعة (وردية / دور) في عمود لوحدها */
+  .grp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start;}
+  .grp-col{min-width:0;}
+  .grp-cols.masonry{display:block;column-width:340px;column-gap:14px;}
+  .grp-cols.masonry>.grp-col{break-inside:avoid;margin-bottom:12px;}
+}
+.grp-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:900;font-size:14px;margin:0 0 8px;padding:8px 12px;border-radius:12px;background:var(--amber-light);}
+.grp-head span{font-size:11.5px;font-weight:700;color:var(--text-dim);}
+.usr-row{display:grid;gap:7px;padding:10px 2px;border-top:1px dashed var(--line);}
+.usr-row:first-of-type{border-top:none;}
 @media(max-width:820px){ .service-card .ring{width:68px;height:68px;} .service-card .ring-in{width:54px;height:54px;} .service-card .num{font-size:15px;} .stat.service-card{padding:14px 10px;} }
 
 /* calm blue for big buttons, progress bars and chart bars (orange stays for small accents) */
@@ -3039,6 +3059,8 @@ function render(){
   bindMobileNav();
   bindNotifGate();
   enhanceTables();
+  enhanceWideLists();
+  enhanceWideLists();
   document.body.style.overflow = notifGateNeeded() ? 'hidden' : '';
   if(S.tab==='home') drawHomeCharts();
   glassFx(tabChanged);
@@ -3229,7 +3251,8 @@ function bindGlobalEvents(){
 }
 
 /* ============================= TAB DISPATCH ============================= */
-function renderTabBody(){ return fmUnitBar()+apSubnav()+renderTabBodyInner(); }
+const COLS_TABS=new Set(['verify','zones','pest','facade','waste','violations']);
+function renderTabBody(){ const inner=renderTabBodyInner(); return fmUnitBar()+apSubnav()+(COLS_TABS.has(S.tab)?'<div class="cols">'+inner+'</div>':inner); }
 function renderTabBodyInner(){
   switch(S.tab){
     case 'home': return renderHome();
@@ -5272,7 +5295,11 @@ function renderTasksAdmin(){
   return `
   <div class="toolbar"><button class="primary-btn" id="tl-add">${ICON.plus()} قائمة مهام جديدة</button><button class="ghost-btn" id="tl-qr-sheet">${ICON.printer(14)} طباعة QR</button></div>
   <p style="font-size:12.5px;color:var(--text-dim);margin:0 0 14px;line-height:1.8;">كل قائمة بتنزل أوتوماتيك حسب تكرارها (يومي / أسبوعي / شهري) للمشرفين الحاضرين في الوردية اللي بتحددها (من غير تعيين لحد)، وبعد ما المشرف يأكد الانتهاء المشرف الأول بيعتمدها بمسح كود الـ QR بتاعها.</p>
-  ${lists.length? lists.map(l=>`<div class="card" data-tl-drawer="${l.id}" style="margin-bottom:8px;padding:12px 14px;cursor:pointer;${l.active===false?'opacity:.65;':''}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">${taskAdminParts(l).sum}<span style="color:var(--mint);font-weight:800;">فتح ›</span></div></div>`).join('') : `<div class="empty-state"><span class="em">📋</span>لسه مفيش قوائم مهام — دوس "قائمة مهام جديدة"</div>`}
+  ${lists.length? (()=>{
+    const card=l=>`<div class="card" data-tl-drawer="${l.id}" style="margin-bottom:8px;padding:12px 14px;cursor:pointer;${l.active===false?'opacity:.65;':''}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">${taskAdminParts(l).sum}<span style="color:var(--mint);font-weight:800;">فتح ›</span></div></div>`;
+    const grp=[['morning','☀️ الصباحية',l=>l.shift==='morning'],['evening','🌙 المسائية',l=>l.shift==='evening'],['other','🔁 الاتنين / غير محدد',l=>l.shift!=='morning'&&l.shift!=='evening']];
+    return `<div class="grp-cols">${grp.map(([k,t,f])=>{ const ls=lists.filter(f); if(!ls.length) return ''; return `<div class="grp-col"><div class="grp-head">${t}<span>${ls.length} قايمة</span></div>${ls.map(card).join('')}</div>`; }).join('')}</div>`;
+  })() : `<div class="empty-state"><span class="em">📋</span>لسه مفيش قوائم مهام — دوس "قائمة مهام جديدة"</div>`}
   ${(()=>{ const d=S.drawer; if(!d||d.kind!=='tasklist') return ''; const l=lists.find(x=>x.id===d.id); if(!l) return ''; return drawerHtml(esc(l.name), `<div>${taskAdminParts(l).body}</div>`); })()}`;
 }
 async function addTaskItems(listId, names){
@@ -7619,28 +7646,34 @@ function uid_(p){ return uid(p); }
 function renderUsers(){
   return `
   <div class="toolbar"><button class="primary-btn" id="add-user-btn">${ICON.plus()} إضافة مستخدم جديد</button><button class="ghost-btn" id="bulk-sv-btn">${ICON.users(14)} إضافة مشرفين HK SV دفعة واحدة</button>${(S.users||[]).filter(u=>!u.active&&u.id!==S.session.user.id).length?`<button class="ghost-btn danger" id="del-susp-btn">${ICON.trash()} حذف الموقوفين نهائيًا (${(S.users||[]).filter(u=>!u.active&&u.id!==S.session.user.id).length})</button>`:''}</div>
-  <div class="tbl-wrap"><table><thead><tr><th>الاسم</th><th>الإيميل</th><th>الدور</th><th>الحالة</th><th>دخول QR</th><th></th></tr></thead><tbody>
-  ${S.users.map(u=>{
-    const qrRow = (S.qrTokens||[]).find(x=>x.user_id===u.id);
-    const isSelf = u.id===S.session.user.id;
-    return `<tr>
-      <td><input data-u-name="${u.id}" value="${esc(u.full_name)}" style="width:120px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:12.5px;">${isSelf?' (أنت)':''}</td>
-      <td style="direction:ltr;text-align:right;">${esc(u.email)}</td>
-      <td><select data-u-role="${u.id}" ${isSelf?'disabled':''}>
-        ${Object.keys(ROLE_LABEL).map(r=>`<option value="${r}" ${u.role===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('')}${ROLE_LABEL[u.role]?'':`<option value="${esc(u.role||'')}" selected>${esc(u.role||'-')} (دور قديم — غيّره)</option>`}
-      </select></td>
-      <td><select data-u-active="${u.id}" ${isSelf?'disabled':''}>
-        <option value="1" ${u.active?'selected':''}>مفعّل</option>
-        <option value="0" ${!u.active?'selected':''}>موقوف</option>
-      </select></td>
-      <td>${qrRow? `<div class="qr-thumb" data-qr-open="${u.id}" data-qr-thumb="${qrRow.token}" title="عرض / طباعة"></div>` : (S.qrLoaded? `<button class="ghost-btn" data-qr-gen="${u.id}">${ICON.qr(13)} إنشاء</button>` : '<span style="color:var(--text-dim);">…</span>')}</td>
-      <td>
-        <button class="ghost-btn" data-save-user="${u.id}">حفظ</button>
-        ${!isSelf?`<button class="ghost-btn danger" data-delete-user="${u.id}">${ICON.trash()} حذف نهائي</button>`:''}
-      </td>
-    </tr>`;
-  }).join('')}
-  </tbody></table></div>`;
+  ${(()=>{
+    const roleKeys=Object.keys(ROLE_LABEL);
+    const userRow=u=>{
+      const qrRow = (S.qrTokens||[]).find(x=>x.user_id===u.id);
+      const isSelf = u.id===S.session.user.id;
+      return `<div class="usr-row">
+        <div style="display:flex;gap:6px;align-items:center;"><input data-u-name="${u.id}" value="${esc(u.full_name)}" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:12.5px;">${isSelf?'<span style="font-size:11.5px;">(أنت)</span>':''}</div>
+        <div style="direction:ltr;text-align:right;font-size:12px;color:var(--text-dim);overflow-wrap:anywhere;">${esc(u.email)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <select data-u-role="${u.id}" ${isSelf?'disabled':''}>
+            ${roleKeys.map(r=>`<option value="${r}" ${u.role===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('')}${ROLE_LABEL[u.role]?'':`<option value="${esc(u.role||'')}" selected>${esc(u.role||'-')} (دور قديم — غيّره)</option>`}
+          </select>
+          <select data-u-active="${u.id}" ${isSelf?'disabled':''}>
+            <option value="1" ${u.active?'selected':''}>مفعّل</option>
+            <option value="0" ${!u.active?'selected':''}>موقوف</option>
+          </select>
+          ${qrRow? `<div class="qr-thumb" data-qr-open="${u.id}" data-qr-thumb="${qrRow.token}" title="عرض / طباعة"></div>` : (S.qrLoaded? `<button class="ghost-btn" data-qr-gen="${u.id}">${ICON.qr(13)} إنشاء</button>` : '<span style="color:var(--text-dim);">...</span>')}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="ghost-btn" data-save-user="${u.id}">حفظ</button>
+          ${!isSelf?`<button class="ghost-btn danger" data-delete-user="${u.id}">${ICON.trash()} حذف نهائي</button>`:''}
+        </div>
+      </div>`;
+    };
+    const groups=roleKeys.map(r=>[r,ROLE_LABEL[r],S.users.filter(u=>u.role===r)]);
+    const other=S.users.filter(u=>!ROLE_LABEL[u.role]); if(other.length) groups.push(['_other','أدوار قديمة',other]);
+    return `<div class="grp-cols masonry">${groups.filter(g=>g[2].length).map(([k,t,us])=>`<div class="grp-col"><div class="card" style="padding:12px 14px;margin-bottom:12px;"><div class="grp-head">${esc(t)}<span>${us.length} مستخدم</span></div>${us.map(userRow).join('')}</div></div>`).join('')}</div>`;
+  })()}`;
 }
 function bindOpmLeave(){
   if(S.profile&&S.profile.role==='admin'&&!S._opmLeaveLoaded){ S._opmLeaveLoaded=true; loadOpmLeave().then(()=>{ if(S.tab==='opmlog') render(); }); }
@@ -9976,6 +10009,19 @@ function bindMobileNav(){
   const dl=document.getElementById('drawer-logout'); if(dl) dl.onclick=doSignOut;
 }
 // الجداول على الموبايل بتتحول لكروت: كل خلية ليها عنوانها
+// قوايم الكروت الطويلة (4 كروت ورا بعض أو أكتر) بتتحط في شبكة أعمدة على شاشة الكمبيوتر. الترتيب والمحتوى زي ما هم، والتنسيق من CSS بس
+function enhanceWideLists(){
+  try{
+    const body=document.getElementById('tab-body'); if(!body) return;
+    const parents=new Set(); body.querySelectorAll(':scope .card').forEach(c=>{ const p=c.parentElement; if(p && !p.classList.contains('wide-grid') && !p.classList.contains('cols') && !p.classList.contains('grp-col') && !p.closest('.card,.tbl-wrap,table')) parents.add(p); });
+    const plain=c=>c.classList.contains('card') && !c.querySelector('canvas,iframe,input,select,textarea,table,.tbl-wrap,svg[data-chart]') && !c.style.maxWidth && !c.style.gridColumn;
+    parents.forEach(par=>{
+      let run=[]; const flush=()=>{ if(run.length>=4){ const w=document.createElement('div'); w.className='wide-grid'; par.insertBefore(w,run[0]); run.forEach(x=>w.appendChild(x)); } run=[]; };
+      Array.from(par.children).forEach(ch=>{ if(plain(ch)) run.push(ch); else flush(); });
+      flush();
+    });
+  }catch(e){}
+}
 function enhanceTables(){
   document.querySelectorAll('.tbl-wrap table').forEach(t=>{
     const heads=Array.from(t.querySelectorAll('thead th')).map(th=>th.textContent.trim());
