@@ -4927,10 +4927,10 @@ function renderSvcSection(svc){
   </div>
   ${isMgr? `<div class="toolbar"><button class="primary-btn" id="svc-add-list">${ICON.plus()} قائمة جديدة</button></div>` : ''}
   ${lists.map(l=>renderSvcList(svc,l,isMgr,canMark)).join('')}
-  ${isMgr? `<div class="card" style="margin:14px 0;"><h3 style="margin:0 0 8px;font-size:14px;">مين كان موجود (حضور مشرف ${cfg.title})</h3>
+  ${isMgr? `<${svc==='waste'?'details':'div'} class="card" style="margin:14px 0;">${svc==='waste'?'<summary style="cursor:pointer;font-size:14px;font-weight:800;margin-bottom:8px;">مين كان موجود (حضور مشرف '+cfg.title+')</summary>':'<h3 style="margin:0 0 8px;font-size:14px;">مين كان موجود (حضور مشرف '+cfg.title+')</h3>'}
     <div class="tbl-wrap" style="box-shadow:none;margin-bottom:0;"><table><thead><tr><th>التاريخ</th><th>الوقت</th><th>الاسم</th><th>الشفت</th>${svc==='facade'?'<th>العمالة</th>':''}<th>الحساب</th></tr></thead><tbody>
     ${rows.length? rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(fmtCairo(r.created_at).split(/[،,]/).pop().trim())}</td><td>${esc(r.person_name||'-')}</td><td>${r.shift==='evening'?'مسائي':'صباحي'}</td>${svc==='facade'?`<td>${r.workers!=null?esc(r.workers):'-'}</td>`:''}<td>${esc(((S.users.find(u=>u.id===r.user_id)||{}).full_name)||'-')}</td></tr>`).join('') : `<tr><td colspan="${svc==='facade'?6:5}" style="text-align:center;padding:16px;color:var(--text-dim);">لسه محدش سجّل حضوره</td></tr>`}
-    </tbody></table></div></div>` : ''}
+    </tbody></table></div></${svc==='waste'?'details':'div'}>` : ''}
   `;
 }
 async function svcAddItems(listId, labels){
@@ -5070,8 +5070,40 @@ function renderFacade(){
 function bindFacade(){ bindSvcRepBtn('facade'); bindSvc('facade'); if(S.profile.role!=='facade_sv') bindFacadeOld(); }
 function renderPest(){ return svcRepBtn('pest') + renderPestSched() + renderSvcSection('pest') + '<div class="section-title"><h2>طلبات مكافحة الحشرات</h2></div>' + renderPestOld(); }
 function bindPest(){ bindSvcRepBtn('pest'); bindPestSched(); bindSvc('pest'); bindPestOld(); }
-function renderWaste(){ const isMgrW=(S.profile.role==='admin'||S.profile.role==='opm'); return (isMgrW?'<div class="toolbar" style="margin-bottom:10px;"><button class="primary-btn" id="waste-report">📊 تقارير رفع المخلفات (يوم بيوم)</button></div>':'') + renderSvcSection('waste') + '<div class="section-title"><h2>أعمال رفع المخلفات</h2></div>' + renderWasteOld(); }
-function bindWaste(){ bindSvc('waste'); bindWasteOld(); const wr=document.getElementById('waste-report'); if(wr) wr.onclick=()=>{ S.modal={type:'wasteReport'}; loadWasteReport(S.today,'waste'); }; }
+function wasteZoneCardHtml(){
+  return `<details class="card" id="wz-card" style="margin-bottom:12px;"><summary style="cursor:pointer;font-size:14px;font-weight:800;">📍 زون المشروع (المكان اللي لازم تقفل منه البنود)</summary>
+    <div id="wz-status" style="margin:10px 0;font-size:13px;color:var(--text-dim);">اضغط "موقعي دلوقتي" عشان تعرف انت جوه الزون ولا برا.</div>
+    <div id="wz-map" style="height:260px;border-radius:12px;overflow:hidden;background:var(--sand);"></div>
+    <div style="margin-top:8px;"><button class="ghost-btn" id="wz-me">📍 موقعي دلوقتي</button></div></details>`;
+}
+async function bindWasteZone(){
+  const card=document.getElementById('wz-card'); if(!card) return;
+  let map=null, me=null, zone=null, done=false;
+  const status=document.getElementById('wz-status');
+  const showMe=()=>{ if(!zone){ status.textContent='مفيش زون متحدد لسه.'; return; }
+    if(!navigator.geolocation){ status.textContent='الجهاز مش بيدعم تحديد الموقع'; return; }
+    status.textContent='بنحدد موقعك...';
+    navigator.geolocation.getCurrentPosition(p=>{ const st=fvZoneState(p,zone); const mine=['admin','opm'].includes(S.profile.role);
+      status.innerHTML=st.ok?'<b style="color:var(--mint);">✓ انت جوه الزون</b> (بعيد '+Math.round(st.d)+' م عن المركز)':'<b style="color:var(--rose,#c0392b);">✗ انت برا الزون</b> — بعيد '+Math.round(st.d)+' م عن المركز والمسموح '+zone.radius_m+' م'+(mine?'<br><small>الأدمن وOPM مسموح لهم يقفلوا من برا الزون، بس المشرف لا.</small>':'');
+      if(map&&window.L){ if(me) map.removeLayer(me); me=L.circleMarker([p.coords.latitude,p.coords.longitude],{ radius:8, color:'#1f78ff', fillOpacity:.9 }).addTo(map); }
+    },()=>{ status.textContent='تعذّر تحديد موقعك — افتح الـ GPS'; },{ enableHighAccuracy:true, timeout:15000 }); };
+  document.getElementById('wz-me').onclick=showMe;
+  card.addEventListener('toggle',async()=>{ if(!card.open||done) return; done=true;
+    try{ const r=await sb.from('verify_settings').select('*').eq('id','zone').maybeSingle(); zone=r.data||null; S.wasteZone=zone; }catch(e){}
+    if(!zone){ status.textContent='مفيش زون متحدد لسه.'; return; }
+    try{
+      if(!window.L){ const l=document.createElement('link'); l.rel='stylesheet'; l.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(l); await fvLoadScript('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'); }
+      const el=document.getElementById('wz-map'); map=L.map(el).setView([zone.lat,zone.lng],16);
+      const ref={ referrerPolicy:'origin' };
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{ maxZoom:19, attribution:'Tiles © Esri', ...ref }).addTo(map);
+      L.circle([zone.lat,zone.lng],{ radius:zone.radius_m, color:'#e8603c', fillOpacity:.15 }).addTo(map);
+      map.fitBounds(L.circle([zone.lat,zone.lng],{ radius:zone.radius_m }).getBounds());
+    }catch(e){ document.getElementById('wz-map').textContent='تعذّر تحميل الخريطة'; }
+    showMe();
+  });
+}
+function renderWaste(){ const isMgrW=(S.profile.role==='admin'||S.profile.role==='opm'); return wasteZoneCardHtml() + (isMgrW?'<div class="toolbar" style="margin-bottom:10px;"><button class="primary-btn" id="waste-report">📊 تقارير رفع المخلفات (يوم بيوم)</button></div>':'') + renderSvcSection('waste') + '<div class="section-title"><h2>أعمال رفع المخلفات</h2></div>' + renderWasteOld(); }
+function bindWaste(){ bindWasteZone(); bindSvc('waste'); bindWasteOld(); const wr=document.getElementById('waste-report'); if(wr) wr.onclick=()=>{ S.modal={type:'wasteReport'}; loadWasteReport(S.today,'waste'); }; }
 function renderFacadeOld(){
   const role=S.profile.role;
   const canCreate = role==='admin'||role==='opm';
