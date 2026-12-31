@@ -4898,7 +4898,7 @@ function renderSvcList(svc, l, isMgr, canMark){
       <textarea data-svc-bulk="${l.id}" rows="4" style="width:100%;margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--sand);"></textarea>
       <button class="ghost-btn" data-svc-bulk-add="${l.id}" style="margin-top:6px;">إضافة البنود</button></details>`
   : (items.length ? `<div class="svc-grid">${items.map(it=>`<button class="svc-chip ${it.done?'done':''}" data-svc-toggle="${it.id}" ${canMark?'':'disabled'}>
-      <b>${esc(it.label)}</b>${it.done?`<small>✓ ${esc(fmtCairo(it.done_at))}</small><small>${esc(cleanStored(it.done_by_name))}${it.done_shift?' · '+(it.done_shift==='evening'?'مسائي':'صباحي'):''}</small>`:''}</button>`).join('')}</div>`
+      <b>${esc(it.label)}</b>${it.done?`<small>✓ ${esc(fmtCairo(it.done_at))}${svc==='waste'?` <span data-wph="${it.id}" title="عرض الصورة" style="cursor:pointer;">📷</span>`:''}</small><small>${esc(cleanStored(it.done_by_name))}${it.done_shift?' · '+(it.done_shift==='evening'?'مسائي':'صباحي'):''}</small>`:''}</button>`).join('')}</div>`
     : '<p style="font-size:12.5px;color:var(--text-dim);">القائمة لسه فاضية.</p>');
   return `<details class="card" data-svc-open="${l.id}" ${S.openSvc.has(l.id)?'open':''} style="margin-bottom:12px;">
     <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><b style="font-size:14.5px;">${esc(l.name)}</b><span style="font-size:12px;color:var(--text-dim);">${(svc==='facade'&&l.completed_at)?`<span style="color:var(--mint);font-weight:800;">⏳ ${facadeCycleInfo(l).left} يوم</span> · `:''}${p.done}/${p.total} · <b style="color:var(--mint);">${p.pct}%</b></span></summary>
@@ -4954,6 +4954,7 @@ function bindSvc(svc){
     if(svc==='facade'){ const wn=parseInt((document.getElementById('svc-ci-workers')||{}).value,10); if(!(wn>=0)){ toast('اكتب عدد العمالة',false); cs.disabled=false; return; } row.workers=wn; }
     if(await dbInsert('svc_presence',[row])){ S.svcCheckinEdit=null; await refreshSvc(); toast('تم تسجيل الحضور',true); } else cs.disabled=false;
   };
+  document.querySelectorAll('[data-wph]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); wasteViewPhoto(b.dataset.wph); });
   document.querySelectorAll('[data-svc-toggle]').forEach(b=>b.onclick=()=>svcToggle(b.dataset.svcToggle));
   document.querySelectorAll('[data-svc-manage]').forEach(b=>b.onclick=()=>{ const id=b.dataset.svcManage; if(S.svcManage.has(id)) S.svcManage.delete(id); else S.svcManage.add(id); S.openSvc.add(id); render(); });
   document.querySelectorAll('[data-svc-rename]').forEach(b=>b.onclick=()=>{ S.modal={type:'editSvcList', id:b.dataset.svcRename}; render(); });
@@ -5001,6 +5002,36 @@ function bindSvc(svc){
     await refreshSvc(); toast('تم إلغاء الانتهاء',true);
   });
 }
+/* رفع المخلفات: كل بند بيتقفل بصورة + جوه زون المشروع (نفس زون الهاوسكيبنج في التحقق من الهوية) */
+async function wasteCapture(it){
+  const isMgr=['admin','opm'].includes(S.profile.role);
+  const file=await new Promise(res=>{ const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.setAttribute('capture','environment'); inp.style.display='none'; let got=false;
+    inp.onchange=()=>{ got=true; res((inp.files&&inp.files[0])||null); inp.remove(); };
+    window.addEventListener('focus',()=>setTimeout(()=>{ if(!got){ res(null); inp.remove(); } },2500),{once:true});
+    document.body.appendChild(inp); inp.click(); });
+  if(!file){ toast('لازم تصوّر البند الأول',false); return false; }
+  toast('بنحدد موقعك...',true);
+  const pos=await new Promise(res=>{ if(!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p=>res(p),()=>res(null),{ enableHighAccuracy:true, timeout:15000, maximumAge:0 }); });
+  if(S.wasteZone===undefined){ try{ const r=await sb.from('verify_settings').select('*').eq('id','zone').maybeSingle(); S.wasteZone=r.error?undefined:(r.data||null); }catch(e){} }
+  const zone=S.wasteZone;
+  if(!isMgr && zone){
+    if(!pos){ toast('لازم تفتح الموقع (GPS) عشان نتأكد إنك جوه المشروع',false); return false; }
+    const st=fvZoneState(pos,zone);
+    if(!st.ok){ toast('انت برا زون المشروع (بعيد حوالي '+Math.round(st.d)+' م) — مينفعش تقفل البند من هنا',false); return false; }
+  }
+  const data=await compressImage(file,700,0.5);
+  if(!data){ toast('تعذّر قراءة الصورة — جرّب تاني',false); return false; }
+  const nm=(myCheckin('waste')&&myCheckin('waste').person_name)||S.profile.full_name||'';
+  const {error}=await sb.from('svc_item_photos').insert({ id:uid('sp'), item_id:it.id, list_id:it.list_id, service:'waste', photo:data, lat:pos?pos.coords.latitude:null, lng:pos?pos.coords.longitude:null, taken_by:S.session.user.id, taken_by_name:nm });
+  if(error){ toast(/outside project zone/.test(error.message)?'انت برا زون المشروع':'تعذّر رفع الصورة — '+error.message,false); return false; }
+  return true;
+}
+async function wasteViewPhoto(itemId){
+  try{ const r=await sb.from('svc_item_photos').select('photo,created_at,taken_by_name').eq('item_id',itemId).order('created_at',{ascending:false}).limit(1);
+    const x=r.data&&r.data[0]; if(!x){ toast('مفيش صورة متسجلة للبند ده',false); return; }
+    fvZoom(x.photo); toast('صورة '+fmtCairo(x.created_at)+(x.taken_by_name?' — '+cleanStored(x.taken_by_name):''),true);
+  }catch(e){ toast('تعذّر تحميل الصورة',false); }
+}
 async function svcToggle(itemId){
   const it=(S.svcItems||[]).find(x=>x.id===itemId); if(!it) return;
   const role=S.profile.role; const isMgr=role==='admin'||role==='opm'; const isSV=role===SVC[it.service].role;
@@ -5008,6 +5039,7 @@ async function svcToggle(itemId){
   if(!it.done){
     let name=S.profile.full_name||'', shift=null;
     if(isSV){ const ci=myCheckin(it.service); if(!ci){ toast('سجّل اسمك والشفت الأول من الكارت اللي فوق',false); return; } name=ci.person_name; shift=ci.shift; }
+    if(it.service==='waste'){ if(!(await wasteCapture(it))) return; }
     patch={ done:true, done_at:new Date().toISOString(), done_by:S.session.user.id, done_by_name:name, done_shift:shift };
   } else {
     if(!isMgr && it.done_by!==S.session.user.id){ toast('مينفعش تلغي علامة حد تاني',false); return; }
@@ -5016,7 +5048,7 @@ async function svcToggle(itemId){
   }
   const {data,error}=await sb.from('svc_items').update(patch).eq('id',itemId).select('id');
   const y=window.scrollY;
-  if(error || !data || !data.length){ toast('التعديل ما اتحفظش'+(error?' — '+error.message:' — مفيش صلاحية'),false); await loadSvcData(); render(); window.scrollTo(0,y); return; }
+  if(error || !data || !data.length){ toast(error&&/photo required/.test(error.message)?'لازم صورة جديدة للبند — صوّره تاني':'التعديل ما اتحفظش'+(error?' — '+error.message:' — مفيش صلاحية'),false); await loadSvcData(); render(); window.scrollTo(0,y); return; }
   Object.assign(it,patch); S.openSvc.add(it.list_id); render(); window.scrollTo(0,y);
   toast(it.done?'تم تسجيل الانتهاء — الإدارة و OPM هيوصلهم إشعار':'تم الإلغاء',true);
 }
