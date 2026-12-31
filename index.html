@@ -5109,7 +5109,7 @@ async function bindWasteZone(){
     showMe();
   });
 }
-function renderWaste(){ const isMgrW=(S.profile.role==='admin'||S.profile.role==='opm'); return wasteZoneCardHtml() + (isMgrW?'<div class="toolbar" style="margin-bottom:10px;"><button class="primary-btn" id="waste-report">📊 تقارير رفع المخلفات (يوم بيوم)</button></div>':'') + renderSvcSection('waste') + '<div class="section-title"><h2>أعمال رفع المخلفات</h2></div>' + renderWasteOld(); }
+function renderWaste(){ const isMgrW=(S.profile.role==='admin'||S.profile.role==='opm'); return (isMgrW?wasteZoneCardHtml():'') + (isMgrW?'<div class="toolbar" style="margin-bottom:10px;"><button class="primary-btn" id="waste-report">📊 تقارير رفع المخلفات (يوم بيوم)</button></div>':'') + renderSvcSection('waste') + '<div class="section-title"><h2>أعمال رفع المخلفات</h2></div>' + renderWasteOld(); }
 function bindWaste(){ bindWasteZone(); bindSvc('waste'); bindWasteOld(); const wr=document.getElementById('waste-report'); if(wr) wr.onclick=()=>{ S.modal={type:'wasteReport'}; loadWasteReport(S.today,'waste'); }; }
 function renderFacadeOld(){
   const role=S.profile.role;
