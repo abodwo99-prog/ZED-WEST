@@ -5103,8 +5103,8 @@ async function bindWasteZone(){
       const el=document.getElementById('wz-map'); map=L.map(el).setView([zone.lat,zone.lng],16);
       const ref={ referrerPolicy:'origin' };
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{ maxZoom:19, attribution:'Tiles © Esri', ...ref }).addTo(map);
-      L.circle([zone.lat,zone.lng],{ radius:zone.radius_m, color:'#e8603c', fillOpacity:.15 }).addTo(map);
-      map.fitBounds(L.circle([zone.lat,zone.lng],{ radius:zone.radius_m }).getBounds());
+      const zc=L.circle([zone.lat,zone.lng],{ radius:zone.radius_m, color:'#e8603c', fillOpacity:.15 }).addTo(map);
+      map.fitBounds(zc.getBounds());
     }catch(e){ document.getElementById('wz-map').textContent='تعذّر تحميل الخريطة'; }
     showMe();
   });
