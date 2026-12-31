@@ -840,7 +840,7 @@ const ZW = (function(){
   const st = { net:'online', syncing:false, authNeeded:false, justSynced:false, lastSync:0, uid:null };
   const QUEUEABLE_RPC = new Set(['facade_verify_enrol','facade_verify_delete_face','verify_enrol_pm','verify_delete_face_pm','complete_facade_tower','cancel_facade_tower_completion','verify_enrol_team','verify_delete_face']);
   const FILTERS = new Set(['eq','neq','gt','gte','lt','lte','in','is','like','ilike','match','not','or','filter','contains','containedBy','overlaps']);
-  const TABLE_AR = { delivery_units:'وحدة تسليم', unit_notes:'ملاحظة وحدة', paid_service_orders:'خدمة مدفوعة', pest_control_requests:'مكافحة حشرات', complaints:'شكوى', task_runs:'مهمة مجدولة', task_run_items:'بند مهمة', svc_items:'بند خدمة', svc_lists:'قائمة خدمة', svc_presence:'حضور خدمة', facade_works:'نظافة واجهات', waste_removal_jobs:'رفع مخلفات', urgent_tasks:'تاسك مستعجل', attendance_records:'حضور', daily_presence:'حضور اليوم', client_violations:'مخالفة عميل', client_violation_photos:'صورة مخالفة', side_service_units:'خدمة جانبية', notifications:'تنبيه', pest_schedule_done:'جدول مكافحة', hk_worker_counts:'عدد عمالة', hk_zone_assignments:'توزيع زون', hk_supervisor_assignments:'توزيع مشرف', card_handover:'استلام كروت' };
+  const TABLE_AR = { delivery_units:'وحدة تسليم', unit_notes:'ملاحظة وحدة', paid_service_orders:'خدمة مدفوعة', pest_control_requests:'مكافحة حشرات', complaints:'شكوى', task_runs:'مهمة مجدولة', task_run_items:'بند مهمة', svc_items:'بند خدمة', svc_item_photos:'صورة بند مخلفات', svc_lists:'قائمة خدمة', svc_presence:'حضور خدمة', facade_works:'نظافة واجهات', waste_removal_jobs:'رفع مخلفات', urgent_tasks:'تاسك مستعجل', attendance_records:'حضور', daily_presence:'حضور اليوم', client_violations:'مخالفة عميل', client_violation_photos:'صورة مخالفة', side_service_units:'خدمة جانبية', notifications:'تنبيه', pest_schedule_done:'جدول مكافحة', hk_worker_counts:'عدد عمالة', hk_zone_assignments:'توزيع زون', hk_supervisor_assignments:'توزيع مشرف', card_handover:'استلام كروت' };
   const KIND_AR = { insert:'إضافة', update:'تعديل', upsert:'حفظ', delete:'حذف', rpc:'إجراء' };
   let raw=null, cfg={ url:'', key:'' }, queue=[], seq=0, readyRes, ready=new Promise(r=>readyRes=r), dbp=null, mem=new Map(), probeTimer=null, uiTimer=null;
   const hooks = { onOnline:null, onSynced:null };
@@ -5003,6 +5003,13 @@ function bindSvc(svc){
   });
 }
 /* رفع المخلفات: كل بند بيتقفل بصورة + جوه زون المشروع (نفس زون الهاوسكيبنج في التحقق من الهوية) */
+async function wasteZoneGet(){
+  try{ const r=await sb.from('verify_settings').select('*').eq('id','zone').maybeSingle();
+    if(!r.error && !r.queued){ S.wasteZone=r.data||null; try{ localStorage.setItem('zw_wzone',JSON.stringify(S.wasteZone)); }catch(e){} return S.wasteZone; } }catch(e){}
+  if(S.wasteZone!==undefined) return S.wasteZone;
+  try{ const c=localStorage.getItem('zw_wzone'); if(c!==null){ S.wasteZone=JSON.parse(c); return S.wasteZone; } }catch(e){}
+  return undefined;   // مفيش نت ومفيش نسخة محفوظة: السيرفر هيتأكد من الزون وقت المزامنة
+}
 async function wasteCapture(it){
   const isMgr=['admin','opm'].includes(S.profile.role);
   const file=await new Promise(res=>{ const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.setAttribute('capture','environment'); inp.style.display='none'; let got=false;
@@ -5012,8 +5019,7 @@ async function wasteCapture(it){
   if(!file){ toast('لازم تصوّر البند الأول',false); return false; }
   toast('بنحدد موقعك...',true);
   const pos=await new Promise(res=>{ if(!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p=>res(p),()=>res(null),{ enableHighAccuracy:true, timeout:15000, maximumAge:0 }); });
-  if(S.wasteZone===undefined){ try{ const r=await sb.from('verify_settings').select('*').eq('id','zone').maybeSingle(); S.wasteZone=r.error?undefined:(r.data||null); }catch(e){} }
-  const zone=S.wasteZone;
+  const zone=await wasteZoneGet();
   if(!isMgr && zone){
     if(!pos){ toast('لازم تفتح الموقع (GPS) عشان نتأكد إنك جوه المشروع',false); return false; }
     const st=fvZoneState(pos,zone);
@@ -5022,7 +5028,7 @@ async function wasteCapture(it){
   const data=await compressImage(file,700,0.5);
   if(!data){ toast('تعذّر قراءة الصورة — جرّب تاني',false); return false; }
   const nm=(myCheckin('waste')&&myCheckin('waste').person_name)||S.profile.full_name||'';
-  const {error}=await sb.from('svc_item_photos').insert({ id:uid('sp'), item_id:it.id, list_id:it.list_id, service:'waste', photo:data, lat:pos?pos.coords.latitude:null, lng:pos?pos.coords.longitude:null, taken_by:S.session.user.id, taken_by_name:nm });
+  const {error}=await sb.from('svc_item_photos').insert({ id:uid('sp'), item_id:it.id, list_id:it.list_id, service:'waste', log_date:S.today, captured_at:new Date().toISOString(), photo:data, lat:pos?pos.coords.latitude:null, lng:pos?pos.coords.longitude:null, taken_by:S.session.user.id, taken_by_name:nm });
   if(error){ toast(/outside project zone/.test(error.message)?'انت برا زون المشروع':'تعذّر رفع الصورة — '+error.message,false); return false; }
   return true;
 }
@@ -5046,11 +5052,11 @@ async function svcToggle(itemId){
     if(!confirm('إلغاء العلامة على "'+it.label+'"؟')) return;
     patch={ done:false, done_at:null, done_by:null, done_by_name:null, done_shift:null };
   }
-  const {data,error}=await sb.from('svc_items').update(patch).eq('id',itemId).select('id');
+  const _res=await sb.from('svc_items').update(patch).eq('id',itemId).select('id'); const {data,error}=_res; const _queued=!!_res.queued;
   const y=window.scrollY;
-  if(error || !data || !data.length){ toast(error&&/photo required/.test(error.message)?'لازم صورة جديدة للبند — صوّره تاني':'التعديل ما اتحفظش'+(error?' — '+error.message:' — مفيش صلاحية'),false); await loadSvcData(); render(); window.scrollTo(0,y); return; }
+  if(error || (!_queued && (!data || !data.length))){ toast(error&&/photo required/.test(error.message)?'لازم صورة جديدة للبند — صوّره تاني':'التعديل ما اتحفظش'+(error?' — '+error.message:' — مفيش صلاحية'),false); await loadSvcData(); render(); window.scrollTo(0,y); return; }
   Object.assign(it,patch); S.openSvc.add(it.list_id); render(); window.scrollTo(0,y);
-  toast(it.done?'تم تسجيل الانتهاء — الإدارة و OPM هيوصلهم إشعار':'تم الإلغاء',true);
+  toast(_queued?'اتحفظ على الموبايل — هيترفع هو والصورة أول ما النت يرجع':(it.done?'تم تسجيل الانتهاء — الإدارة و OPM هيوصلهم إشعار':'تم الإلغاء'),true);
 }
 function renderFacadeOrdersForSV(){
   const list=(S.orders||[]).filter(o=>o.order_type==='facade_cleaning' && orderApproved(o)).sort((a,b)=>String(b.scheduled_date).localeCompare(String(a.scheduled_date)));
@@ -5079,6 +5085,7 @@ function wasteZoneCardHtml(){
 async function bindWasteZone(){
   const card=document.getElementById('wz-card'); if(!card) return;
   let map=null, me=null, zone=null, done=false;
+  wasteZoneGet();   // نسخة محفوظة للزون عشان التحقق يشتغل من غير نت
   const status=document.getElementById('wz-status');
   const showMe=()=>{ if(!zone){ status.textContent='مفيش زون متحدد لسه.'; return; }
     if(!navigator.geolocation){ status.textContent='الجهاز مش بيدعم تحديد الموقع'; return; }
@@ -5089,7 +5096,7 @@ async function bindWasteZone(){
     },()=>{ status.textContent='تعذّر تحديد موقعك — افتح الـ GPS'; },{ enableHighAccuracy:true, timeout:15000 }); };
   document.getElementById('wz-me').onclick=showMe;
   card.addEventListener('toggle',async()=>{ if(!card.open||done) return; done=true;
-    try{ const r=await sb.from('verify_settings').select('*').eq('id','zone').maybeSingle(); zone=r.data||null; S.wasteZone=zone; }catch(e){}
+    zone=await wasteZoneGet()||null;
     if(!zone){ status.textContent='مفيش زون متحدد لسه.'; return; }
     try{
       if(!window.L){ const l=document.createElement('link'); l.rel='stylesheet'; l.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(l); await fvLoadScript('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'); }
