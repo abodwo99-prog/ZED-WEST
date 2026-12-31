@@ -5012,11 +5012,11 @@ async function wasteZoneGet(){
 }
 async function wasteCapture(it){
   const isMgr=['admin','opm'].includes(S.profile.role);
-  const file=await new Promise(res=>{ const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.setAttribute('capture','environment'); inp.style.display='none'; let got=false;
+  const file=await new Promise(res=>{ const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.style.display='none'; let got=false;
     inp.onchange=()=>{ got=true; res((inp.files&&inp.files[0])||null); inp.remove(); };
     window.addEventListener('focus',()=>setTimeout(()=>{ if(!got){ res(null); inp.remove(); } },2500),{once:true});
     document.body.appendChild(inp); inp.click(); });
-  if(!file){ toast('لازم تصوّر البند الأول',false); return false; }
+  if(!file){ toast('لازم ترفع صورة للبند الأول (من الكاميرا أو المعرض)',false); return false; }
   toast('بنحدد موقعك...',true);
   const pos=await new Promise(res=>{ if(!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p=>res(p),()=>res(null),{ enableHighAccuracy:true, timeout:15000, maximumAge:0 }); });
   const zone=await wasteZoneGet();
@@ -6976,10 +6976,37 @@ function renderWasteReportModal(){
     <div class="card"><b>حضور مشرفي ${SVC_REP_NAME[wasteSv()]}</b>
       ${(r.pres||[]).length? (r.pres||[]).map(p=>`<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:4px 0;border-bottom:1px dashed var(--line);"><span>${esc(p.person_name||'-')}</span><span style="color:var(--text-dim);">${shiftLbl(p.shift)} · ${esc(wasteTime(p.created_at))}</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-dim);margin-top:6px;">محدش سجّل حضور في اليوم ده.</div>'}
     </div>
-    <button class="ghost-btn" id="wr-export" style="margin-top:10px;">📥 تصدير Excel لليوم ده</button>`;
+    <button class="ghost-btn" id="wr-export" style="margin-top:10px;">📥 تصدير Excel لليوم ده</button>
+    ${wasteSv()==='waste'?'<button class="ghost-btn" id="wr-pdf" style="margin-top:10px;">📄 تقرير PDF بالتفاصيل والصور</button>':''}`;
   return modalWrap('تقرير '+SVC_REP_NAME[wasteSv()], `<div class="form-row"><label>اختار اليوم</label><input type="date" id="wr-date" value="${esc(r.date||S.today)}"></div>${body}`, 'wide');
 }
+async function wasteReportPdf(){
+  const r=S.wasteRep||{}; const date=r.date||S.today; const groups=wasteReportModel();
+  toast('بنجهّز التقرير والصور...',true);
+  let photos=[]; try{ const q=await sb.from('svc_item_photos').select('item_id,photo,created_at,taken_by_name').eq('service','waste').eq('log_date',date).order('created_at'); photos=q.data||[]; }catch(e){}
+  const byItem={}; photos.forEach(x=>{ byItem[x.item_id]=x; });   // آخر صورة لكل بند
+  const shiftLbl=v=>v==='evening'?'مسائي':(v==='morning'?'صباحي':'-');
+  const totalAll=groups.reduce((n,g)=>n+g.total,0), doneAll=groups.reduce((n,g)=>n+g.done.length,0);
+  const th='style="border:1px solid #999;padding:5px 6px;background:#eee !important;color:#000 !important;font-size:12px;text-align:right;"', td='style="border:1px solid #999;padding:5px 6px;font-size:12px;vertical-align:middle;color:#000;background:#fff;text-align:right;"';
+  const html=`<div dir="rtl" style="font-family:Cairo,Arial,sans-serif;color:#000;background:#fff;padding:14px;">
+    <h2 style="margin:0 0 4px;">تقرير رفع المخلفات — ${esc(date)}</h2>
+    <div style="font-size:13px;margin-bottom:10px;">اتنفّذ <b>${doneAll}</b> من <b>${totalAll}</b> · ما اتنفّذش <b>${Math.max(0,totalAll-doneAll)}</b>${photos.length?'':' · <span style="color:#a00;">(مفيش صور متسجلة لليوم ده)</span>'}</div>
+    ${groups.map(g=>`<h3 style="margin:14px 0 6px;font-size:14px;">${esc(g.name)} — ${g.done.length}/${g.total}</h3>
+      <table style="width:100%;border-collapse:collapse;"><thead><tr><th ${th}>الغرفة</th><th ${th}>الوقت</th><th ${th}>المنفّذ</th><th ${th}>الشفت</th><th ${th}>الصورة</th></tr></thead><tbody>
+      ${g.done.length? g.done.map(x=>{ const ph=byItem[x.item_id]; return `<tr style="page-break-inside:avoid;"><td ${td}><b>${esc(x.label)}</b></td><td ${td}>${esc(wasteTime(x.done_at))}</td><td ${td}>${esc(cleanStored(x.done_by_name)||'-')}</td><td ${td}>${shiftLbl(x.done_shift)}</td><td ${td}>${ph?`<img src="${ph.photo}" style="width:150px;max-height:110px;object-fit:cover;">`:'بدون صورة'}</td></tr>`; }).join('') : `<tr><td ${td} colspan="5">مفيش بنود اتنفّذت</td></tr>`}
+      </tbody></table>
+      ${g.notDone.length?`<div style="font-size:12px;margin-top:6px;"><b>ما اتنفّذش:</b> ${g.notDone.map(esc).join('، ')}</div>`:''}`).join('')}
+    <h3 style="margin:14px 0 6px;font-size:14px;">حضور مشرفي رفع المخلفات</h3>
+    ${(r.pres||[]).length? `<table style="width:100%;border-collapse:collapse;"><thead><tr><th ${th}>الاسم</th><th ${th}>الشفت</th><th ${th}>الوقت</th></tr></thead><tbody>${(r.pres||[]).map(p=>`<tr><td ${td}>${esc(p.person_name||'-')}</td><td ${td}>${shiftLbl(p.shift)}</td><td ${td}>${esc(wasteTime(p.created_at))}</td></tr>`).join('')}</tbody></table>` : '<div style="font-size:12px;">مفيش حضور متسجل</div>'}
+  </div>`;
+  let holder=document.getElementById('kpi-print-area');
+  if(!holder){ holder=document.createElement('div'); holder.id='kpi-print-area'; holder.className='print-sheet'; document.body.appendChild(holder); }
+  holder.innerHTML=html;
+  await Promise.all(Array.from(holder.querySelectorAll('img')).map(im=>im.complete?Promise.resolve():new Promise(res=>{ im.onload=im.onerror=res; })));
+  setTimeout(()=>window.print(),200);
+}
 function bindWasteReport(){
+  const pdfb=document.getElementById('wr-pdf'); if(pdfb) pdfb.onclick=wasteReportPdf;
   const d=document.getElementById('wr-date'); if(d) d.onchange=()=>{ if(d.value) loadWasteReport(d.value,wasteSv()); };
   const ex=document.getElementById('wr-export'); if(ex) ex.onclick=()=>{
     if(typeof XLSX==='undefined'){ toast('مكتبة Excel لم تُحمّل',false); return; }
