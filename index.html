@@ -3467,6 +3467,7 @@ function opmDueOf(kind,ref){ return (S.opmDue||[]).find(d=>d.kind===kind&&d.ref_
 function opmLast(kind,ref){ let best=null; (S.opmReviews||[]).forEach(r=>{ if(r.kind===kind&&r.ref_id===ref&&(!best||String(r.decided_at)>String(best.decided_at))) best=r; }); return best; }
 function attEffective(a){   // حضور إداري HK بيتحسب فعليًا بعد تأكيد مشرف OPM (من تاريخ القاعدة)
   if(!a || a.date<OPMSV_FROM) return true;
+  if(opmLeaveCovers(a.date)) return true;   // مشرف OPM في إجازة: مفيش حد يأكّد، فالحضور بيتحسب زي ما اتسجّل
   const u=(S.users||[]).find(x=>x.id===a.entered_by); if(!u || u.role!=='hk_admin') return true;
   if(!(S.opmReviews||[]).length && S.opmReviews===undefined) return true;
   const lr=opmLast('attendance',String(a.id)); return !!lr && lr.status==='approved';
