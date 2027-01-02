@@ -1239,8 +1239,8 @@ async function kpiPenaltyHK(month,weight){
   for(let i=0;i<ids.length;i+=80){ const rows=await fmAllRows(()=>sb.from('task_run_items').select('run_id,item_id').in('run_id',ids.slice(i,i+80)).eq('done',true)); rows.forEach(x=>doneSet.add(x.run_id+'|'+x.item_id)); }
   const byDay={};
   const lmap={}; lists.forEach(l=>lmap[l.id]=l);
-  const rejSet=new Set(); try{ (await fmAllRows(()=>sb.from('opm_reviews').select('ref_id').eq('kind','task').eq('status','rejected').gte('date',mi.first).lte('date',mi.last))).forEach(x=>rejSet.add(x.ref_id)); }catch(e){}
-  const reclSet=new Set(); try{ (await fmAllRows(()=>sb.from('opm_reviews').select('ref_id').eq('kind','task_reclosed').gte('date',mi.first).lte('date',mi.last))).forEach(x=>reclSet.add(x.ref_id)); }catch(e){}   // اتقفلت تاني بالوقت بعد إعادة فتح من OPM = خصم ضعف
+  const rejSet=new Set(); try{ (await fmAllRows(()=>sb.from('opm_reviews').select('ref_id').eq('kind','task').eq('status','rejected').gte('date',mi.first).lte('date',mi.last).order('id'))).forEach(x=>rejSet.add(x.ref_id)); }catch(e){}
+  const reclSet=new Set(); try{ (await fmAllRows(()=>sb.from('opm_reviews').select('ref_id').eq('kind','task_reclosed').gte('date',mi.first).lte('date',mi.last).order('id'))).forEach(x=>reclSet.add(x.ref_id)); }catch(e){}   // اتقفلت تاني بالوقت بعد إعادة فتح من OPM = خصم ضعف
   dr.forEach(r=>{ const dist=(r.date>=DIST_RULE_FROM)? distRunStatus(r,lmap[r.list_id],null) : null;   // ماتوزعتش / اتوزعت متأخر = المهمة غير منفّذة
     const ok=!dist && !rejSet.has(r.id) && r.status==='completed' && r.review_status!=='rejected' && (act[r.list_id]||[]).every(id=>doneSet.has(r.id+'|'+id)); const d=byDay[r.date]=byDay[r.date]||{ n:0, bad:0 }; d.n++; if(!ok) d.bad+=(reclSet.has(r.id)&&r.status!=='completed')?2:1; });
   return kpiPenaltyFin(out,byDay,weight,mi.D);
@@ -3449,8 +3449,8 @@ async function loadOpmReviews(){
   try{
     const cols='id,kind,ref_id,date,status,note,decided_by_name,decided_at';
     const [a,b]=await Promise.all([
-      fmAllRows(()=>sb.from('opm_reviews').select(cols).neq('kind','attendance').gte('date',taskDateAgo(35))),
-      fmAllRows(()=>sb.from('opm_reviews').select(cols).eq('kind','attendance').gte('date',OPMSV_FROM)) ]);
+      fmAllRows(()=>sb.from('opm_reviews').select(cols).neq('kind','attendance').gte('date',taskDateAgo(35)).order('id')),
+      fmAllRows(()=>sb.from('opm_reviews').select(cols).eq('kind','attendance').gte('date',OPMSV_FROM).order('id')) ]);
     S.opmReviews=[].concat(a||[],b||[]);
   }catch(e){ console.warn('opm_reviews',e); if(!S.opmReviews) S.opmReviews=[]; }
 }
