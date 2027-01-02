@@ -5483,7 +5483,7 @@ function renderAttendance(){
     ${pendingAll.map(q=>{
       const rec=S.attendance.find(a=>a.id===q.record_id); const ch=parse(q.changes);
       const diffs = rec ? COUNTS.filter(([k])=>ch[k]!=null && +ch[k]!==+rec[k]).map(([k,l])=>`${l}: ${rec[k]} ← ${ch[k]}`) : [];
-      if(rec && ch.notes!=null && (ch.notes||'')!==(rec.notes||'')) diffs.push('الملاحظات اتغيّرت');
+      if(rec && ch.notes!=null && (ch.notes||'')!==(rec.notes||'')) diffs.push('الملاحظات: «'+(rec.notes||'فاضي')+'» ← «'+(ch.notes||'فاضي')+'»');
       return `<div style="padding:9px 0;border-top:1px dashed var(--line);">
         <div style="font-size:13px;"><b>${rec?esc(rec.date)+' — '+esc(rec.phase||'-')+' — '+(SHIFT_LABEL[rec.shift]||''):'سجل محذوف'}</b> — بواسطة ${esc(q.requester_name||'-')}</div>
         <div style="font-size:12.5px;margin:4px 0;">${diffs.length? diffs.map(esc).join(' · ') : 'بدون فروق في الأرقام'}</div>
@@ -5552,8 +5552,10 @@ function bindAttendance(){
     b.disabled=true;
     const q=(S.attEditReqs||[]).find(x=>x.id===b.dataset.attApprove); if(!q) return;
     let ch={}; try{ ch = typeof q.changes==='string'? JSON.parse(q.changes) : (q.changes||{}); }catch(e){}
-    const ok1 = await dbUpdate('attendance_records', q.record_id, ch);
-    const ok2 = ok1 && await dbUpdate('attendance_edit_requests', q.id, { status:'approved', decided_by:S.session.user.id, decided_at:new Date().toISOString() });
+    if(!navigator.onLine){ b.disabled=false; toast('مفيش نت — الموافقة لازم تتم أونلاين',false); return; }
+    const r1 = await sb.from('attendance_records').update(ch).eq('id',q.record_id).select('id');
+    if(r1.error || !r1.data || !r1.data.length){ b.disabled=false; toast('التعديل ما اتطبقش على سجل الحضور'+(r1.error?': '+r1.error.message:' (السجل مش موجود أو ممنوع)'),false); return; }
+    const ok2 = await dbUpdate('attendance_edit_requests', q.id, { status:'approved', decided_by:S.session.user.id, decided_at:new Date().toISOString() });
     await loadAttendance(); await loadAttEditReqs(); render();
     if(ok2) toast('تمت الموافقة وتم تعديل الحضور',true);
   });
